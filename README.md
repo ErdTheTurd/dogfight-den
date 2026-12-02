@@ -25,7 +25,7 @@ A production build is `npm run build` (output in `dist/`). `npm run build:previe
 
 A call sign is stored in `localStorage` on this machine, along with your best score and whether sound is muted. Coins, owned liveries, owned kits, and the equipped loadout live in a separate versioned record (`dogfight-den-hangar`). There is no account, no shop that takes money, no chat, and no other data.
 
-Adding `?qa=coins` to the page URL grants 1000 coins for that load only, so a hangar can be exercised without grinding. Purchases and the equipped loadout are saved. The extra coins are not.
+Adding `?qa=coins` to the page URL grants 1000 coins for that load only. Nothing from a QA session is written: purchases, the equipped loadout, and coins stay in memory until the page reloads. The hangar shows a small “QA, not saved” note.
 
 `prefers-reduced-motion` turns off screen shake, shortens trails, and cuts the particle count.
 

@@ -2,7 +2,9 @@
  * Headless sortie. Confirms the sim stays finite, shots land, and a
  * crate actually changes a plane. No DOM.
  */
+import { upgradeFace, upgradeStats } from "../js/catalog.js";
 import { GameSim } from "../js/sim.js";
+import { stepScreen } from "../js/screens.js";
 import { CRATE, WARN_R } from "../js/content.js";
 
 const sim = new GameSim(42);
@@ -364,6 +366,182 @@ for (let n = 0; n < 50; n++) {
   if (Math.hypot(pilot.x, pilot.y) > WARN_R + 20) throw new Error("respawn " + n + " burned out");
 }
 if (respawnCards !== 50) throw new Error("death cards " + respawnCards);
+
+const boosted = new GameSim(77);
+boosted.applyLoadout(
+  { color: "#c2452d", accent: "#f6edd9", trim: "#241c16", mark: 0, trail: "rgba(42,33,24,0.4)" },
+  { hp: 110, fireMul: 1, fuelDrain: 1.15, fuelFill: 2.05, brakeMul: 1, turnMul: 1 },
+  { ups: { engine: 3, agility: 3, armor: 3, guns: 3, magnet: 3 }, trail: "chalk", perk: "spread" }
+);
+boosted.startSortie("Boost");
+const ace = boosted.player;
+boosted.step(1 / 60, {
+  pointer: "none",
+  usePointer: false,
+  mouseActive: false,
+  aimX: 0,
+  aimY: 0,
+  turn: 0,
+  burn: false,
+  brake: false,
+});
+if (ace.speed < 460 * 1.4) throw new Error("engine upgrade " + ace.speed);
+if (ace.maxHp < 110 * 1.7) throw new Error("armor upgrade " + ace.maxHp);
+if (ace.gunMod !== 1 || ace.weaponT < 9 || !ace.startGun) throw new Error("start weapon missing");
+const perkGuns = { spread: 1, missile: 2, laser: 3, flak: 4, mine: 5 };
+for (const id in perkGuns) {
+  const probe = new GameSim(id.length * 17);
+  probe.applyLoadout(
+    { color: "#c2452d", accent: "#f6edd9", trim: "#241c16", mark: 0, trail: "rgba(42,33,24,0.4)" },
+    { hp: 110, fireMul: 1, fuelDrain: 1.15, fuelFill: 2.05, brakeMul: 1, turnMul: 1 },
+    { ups: { engine: 0, agility: 0, armor: 0, guns: 0, magnet: 0 }, trail: "cloth", perk: id }
+  );
+  probe.startSortie("Perk");
+  if (probe.player.gunMod !== perkGuns[id] || !probe.player.startGun) {
+    throw new Error("perk " + id + " spawned " + probe.player.gunMod);
+  }
+}
+if (ace.trailStyle !== "chalk") throw new Error("contrail style");
+if (boosted.magnetR < 290 || boosted.magnetR > 310) throw new Error("magnet " + boosted.magnetR);
+if (boosted.dmgBonus < 1.4 || boosted.fireBonus > 0.8) throw new Error("guns upgrade");
+for (let i = 0; i < 24; i++) {
+  boosted.step(1 / 60, {
+    pointer: "keys",
+    usePointer: false,
+    mouseActive: false,
+    aimX: 0,
+    aimY: 0,
+    turn: 1,
+    burn: false,
+    brake: false,
+  });
+}
+if (ace.angVel < 3.5) throw new Error("agility upgrade " + ace.angVel);
+if (ace.bank < 1.15) throw new Error("agility bank " + ace.bank);
+if (ace.engineTier !== 3) throw new Error("engine tier " + ace.engineTier);
+
+const step = upgradeStats({ engine: 1, agility: 1, armor: 1, guns: 1, magnet: 1 });
+if (Math.abs(step.speedMul - 1.15) > 0.001 || Math.abs(step.turnMul - 1.2) > 0.001) {
+  throw new Error("upgrade step size");
+}
+if (Math.abs(step.hpMul - 1.25) > 0.001 || Math.abs(step.dmgMul - 1.15) > 0.001) {
+  throw new Error("armor or gun step");
+}
+if (Math.abs(step.fireMul - 1 / 1.1) > 0.001 || step.magnet !== 150) {
+  throw new Error("gun rate or magnet step");
+}
+const top = upgradeStats({ engine: 3, agility: 3, armor: 3, guns: 3, magnet: 3 });
+if (Math.abs(top.speedMul - 1.45) > 0.001 || Math.abs(top.turnMul - 1.6) > 0.001) throw new Error("max step");
+if (Math.abs(top.hpMul - 1.75) > 0.001 || top.magnet !== 300) throw new Error("max hull or magnet");
+const bare = upgradeStats({ engine: 0, agility: 0, armor: 0, guns: 0, magnet: 0 });
+if (bare.magnet !== 90) throw new Error("base magnet " + bare.magnet);
+const speedFace = upgradeFace("engine", 0);
+if (speedFace.text !== "Speed 460 → 529") throw new Error(speedFace.text);
+
+const fast = new GameSim(9);
+fast.applyLoadout(
+  { color: "#c2452d", accent: "#f6edd9", trim: "#241c16", mark: 0, trail: "rgba(42,33,24,0.4)" },
+  { hp: 110, fireMul: 1, fuelDrain: 1.15, fuelFill: 2.05, brakeMul: 1, turnMul: 1 },
+  { ups: { engine: 3, agility: 3, armor: 3, guns: 3, magnet: 3 }, trail: "cloth", perk: "none" }
+);
+fast.startSortie("Fast");
+const jet = fast.player;
+holdOthers(fast, jet);
+jet.x = jet.px = WARN_R - 120;
+jet.y = jet.py = 0;
+jet.heading = 0;
+jet.angVel = 0;
+jet.fuel = 1;
+jet.burnRamp = 1;
+jet.burnCut = 0;
+let peak = 0;
+for (let i = 0; i < 120; i++) {
+  fast.step(1 / 60, {
+    pointer: "keys",
+    usePointer: false,
+    mouseActive: false,
+    aimX: 0,
+    aimY: 0,
+    turn: 0,
+    burn: true,
+    brake: false,
+  });
+  const r = Math.hypot(jet.x, jet.y);
+  if (r > peak) peak = r;
+}
+if (peak > WARN_R) throw new Error("max engine left the rim " + peak);
+if (jet.outside) throw new Error("max engine still outside");
+
+const mag = new GameSim(3);
+mag.applyLoadout(
+  { color: "#c2452d", accent: "#f6edd9", trim: "#241c16", mark: 0, trail: "rgba(42,33,24,0.4)" },
+  { hp: 110, fireMul: 1, fuelDrain: 1.15, fuelFill: 2.05, brakeMul: 1, turnMul: 1 },
+  { ups: { engine: 0, agility: 0, armor: 0, guns: 0, magnet: 3 }, trail: "cloth", perk: "none" }
+);
+mag.startSortie("Mag");
+holdOthers(mag, mag.player);
+const box = mag.crates[0];
+box.active = true;
+box.x = mag.player.x + 70;
+box.y = mag.player.y;
+box.type = 1;
+box.life = 12;
+box.max = 12;
+mag.step(1 / 60, {
+  pointer: "keys",
+  usePointer: false,
+  mouseActive: false,
+  aimX: 0,
+  aimY: 0,
+  turn: 0,
+  burn: false,
+  brake: false,
+});
+if (!box.active || !box.tug) throw new Error("pull line did not start");
+let held = 0;
+for (let i = 0; i < 50 && box.active; i++) {
+  mag.step(1 / 60, {
+    pointer: "keys",
+    usePointer: false,
+    mouseActive: false,
+    aimX: 0,
+    aimY: 0,
+    turn: 0,
+    burn: false,
+    brake: false,
+  });
+  if (box.tug) held++;
+}
+if (box.active) throw new Error("latched crate was not collected");
+if (held < 30) throw new Error("pull line died early " + held);
+
+function screen(phase, shopFrom, action, held) {
+  const next = stepScreen(phase, shopFrom, action, held);
+  if (!next) throw new Error("dead button " + phase + " " + action);
+  return next;
+}
+let view = screen("play", "title", "end");
+if (view.phase !== "debrief") throw new Error("end sortie");
+view = screen(view.phase, view.shopFrom, "hangar");
+if (view.phase !== "shop" || view.shopFrom !== "debrief") throw new Error("hangar from debrief");
+view = screen(view.phase, view.shopFrom, "back");
+if (view.phase !== "debrief") throw new Error("back landed on " + view.phase);
+view = screen(view.phase, view.shopFrom, "fly");
+if (view.phase !== "play" || view.launch !== "sortie") throw new Error("fly again");
+if (stepScreen("shop", "debrief", "fly")) throw new Error("fly again worked inside the shop");
+if (stepScreen("debrief", "debrief", "takeoff")) throw new Error("takeoff stole the debrief");
+
+view = screen("title", "title", "hangar");
+view = screen(view.phase, view.shopFrom, "back");
+if (view.phase !== "title") throw new Error("title hangar back");
+view = screen(view.phase, view.shopFrom, "takeoff");
+if (view.launch !== "sortie") throw new Error("takeoff");
+
+view = screen("dead", "title", "hangar");
+view = screen(view.phase, view.shopFrom, "back");
+if (view.phase !== "dead") throw new Error("death hangar back");
+view = screen(view.phase, view.shopFrom, "respawn");
+if (view.launch !== "respawn" || view.phase !== "play") throw new Error("fly again from the death card");
 
 console.log("smoke ok", {
   titleKills,

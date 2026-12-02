@@ -20,6 +20,7 @@ import {
   TURN_MUL,
   WARN_R,
 } from "./content.js";
+import { upgradeStats } from "./catalog.js";
 import { angDiff, clamp, mulberry32 } from "./math.js";
 
 export { ARENA_R, WARN_R };
@@ -231,9 +232,27 @@ export class GameSim {
     this._paintPlayer();
   }
 
-  applyLoadout(skin, kit) {
+  applyLoadout(skin, kit, extra) {
     this.skin = skin || null;
     this.kit = kit || null;
+    const stats = upgradeStats(extra && extra.ups);
+    this.speedBonus = stats.speedMul;
+    this.turnBonus = stats.turnMul;
+    const tierOf = (id) => {
+      const n = extra && extra.ups ? (extra.ups[id] | 0) : 0;
+      return n < 0 ? 0 : n > 3 ? 3 : n;
+    };
+    this.engineTier = tierOf("engine");
+    this.agilityTier = tierOf("agility");
+    this.armorTier = tierOf("armor");
+    this.gunsTier = tierOf("guns");
+    this.playerPower = (this.engineTier + this.agilityTier + this.armorTier + this.gunsTier + tierOf("magnet")) / 15;
+    this.hpBonus = stats.hpMul;
+    this.fireBonus = stats.fireMul;
+    this.dmgBonus = stats.dmgMul;
+    this.magnetR = stats.magnet;
+    this.perk = extra && extra.perk ? extra.perk : "none";
+    this.trailStyle = extra && extra.trail ? extra.trail : "cloth";
     this._paintPlayer();
   }
 
@@ -245,7 +264,12 @@ export class GameSim {
     you.accent = skin.accent;
     you.trim = skin.trim;
     you.mark = skin.mark | 0;
+    you.engineTier = this.engineTier | 0;
+    you.agilityTier = this.agilityTier | 0;
+    you.armorTier = this.armorTier | 0;
+    you.gunsTier = this.gunsTier | 0;
     you.trailInk = skin.trail || "";
+    you.trailStyle = this.trailStyle || "cloth";
   }
 
   _scatterClouds() {
@@ -446,7 +470,9 @@ export class GameSim {
     p.angVel = 0;
     p.bank = 0;
     p.speed = BASE_SPEED;
-    p.maxHp = p.isPlayer && this.kit ? this.kit.hp : PLANE_HP;
+    let hp = p.isPlayer && this.kit ? this.kit.hp : PLANE_HP;
+    if (p.isPlayer) hp = Math.round(hp * (this.hpBonus || 1));
+    p.maxHp = hp;
     p.hp = p.maxHp;
     p.alive = true;
     p.invuln = invuln == null ? 1.6 : invuln;
@@ -457,6 +483,20 @@ export class GameSim {
     p.burnCut = 0;
     p.gunMod = 0;
     p.weaponT = 0;
+    p.startGun = false;
+    if (p.isPlayer && this.perk && this.perk !== "none") {
+      const gun = this.perk === "spread" ? 1
+        : this.perk === "missile" ? 2
+        : this.perk === "laser" ? 3
+        : this.perk === "flak" ? 4
+        : this.perk === "mine" ? 5
+        : 0;
+      if (gun) {
+        p.gunMod = gun;
+        p.weaponT = 10;
+        p.startGun = true;
+      }
+    }
     p.shieldT = 0;
     p.shieldHp = 0;
     p.overT = 0;
@@ -496,7 +536,8 @@ export class GameSim {
     const s = Math.min(1, this.player.score / 1400);
     const streak = Math.min(1, this.player.streak / 5);
     const t = Math.min(1, this.combatTime / 90);
-    return Math.min(1, 0.16 + s * 0.34 + t * 0.3 + streak * 0.18);
+    const base = 0.16 + s * 0.34 + t * 0.3 + streak * 0.18;
+    return Math.min(1, base + (this.playerPower || 0) * 0.16);
   }
 
   step(dt, input) {
@@ -511,7 +552,7 @@ export class GameSim {
     this._bullets(dt);
     this._planes(dt, input);
     this._rams(dt);
-    this._pickups();
+    this._pickups(dt);
   }
 
   emit(type, x, y, a, b, c) {
@@ -561,6 +602,7 @@ export class GameSim {
     if (spark) {
       this.emit(EV_HIT, x, y, p.id, attackerId || 0, dmg);
       if (dmg > 3) p.hitFlash = 0.08;
+      if (p.armorTier > 0) p.scuff = 0.35;
     }
     if (p.hp <= 0) this.kill(p, attackerId, cause);
     return true;
@@ -732,12 +774,14 @@ export class GameSim {
       if (p.invuln > 0) p.invuln -= dt;
       if (p.flash > 0) p.flash -= dt;
       if (p.hitFlash > 0) p.hitFlash -= dt;
+      if (p.scuff > 0) p.scuff -= dt;
       if (p.weaponT > 0) {
         p.weaponT -= dt;
         if (p.weaponT <= 0) {
           p.weaponT = 0;
           p.gunMod = 0;
           p.laserOn = false;
+          p.startGun = false;
         }
       }
       if (p.shieldT > 0) {
@@ -797,7 +841,8 @@ export class GameSim {
 
       const over = p.overT > 0;
       const kit = p.isPlayer ? this.kit : null;
-      const maxAV = MAX_AV * p.turnMul * (kit ? kit.turnMul : 1) * (over ? 1.1 : 1) * (brake ? 1.75 * (kit ? kit.brakeMul : 1) : 1);
+      const bite = !p.isPlayer && this.started ? (this.playerPower || 0) : 0;
+      const maxAV = MAX_AV * p.turnMul * (kit ? kit.turnMul : 1) * (p.isPlayer ? (this.turnBonus || 1) : 1 + bite * 0.1) * (over ? 1.1 : 1) * (brake ? 1.75 * (kit ? kit.brakeMul : 1) : 1);
       const idleStick = steer > -0.04 && steer < 0.04;
       if (idleStick) {
         const settle = 28 * dt;
@@ -811,7 +856,8 @@ export class GameSim {
         const delta = targetAV - p.angVel;
         const step = AV_ACCEL * (brake ? 1.85 : 1) * dt;
         p.angVel += clamp(delta, -step, step);
-        const bankTarget = clamp(p.angVel / MAX_AV, -1, 1);
+        const lean = p.isPlayer ? (this.turnBonus || 1) : 1;
+        const bankTarget = clamp(p.angVel / MAX_AV, -1, 1) * (1 + (lean - 1) * 1.55);
         const bankK = 1 - Math.exp(-dt / 0.08);
         p.bank += (bankTarget - p.bank) * bankK;
       }
@@ -824,8 +870,10 @@ export class GameSim {
       const dist = Math.hypot(p.x, p.y);
       const fromRim = WARN_R - dist;
       const radial = dist > 1 ? (p.x * Math.cos(p.heading) + p.y * Math.sin(p.heading)) / dist : 0;
-      if (p.isPlayer && fromRim < 250 && radial > 0.05) p.burnCut = 1;
-      else if (p.burnCut && (fromRim > 280 || radial < -0.28)) p.burnCut = 0;
+      const pace = p.isPlayer ? (this.speedBonus || 1) : 1;
+      const band = 250 * pace;
+      if (p.isPlayer && fromRim < band && radial > 0.05) p.burnCut = 1;
+      else if (p.burnCut && (fromRim > band + 30 || radial < -0.28)) p.burnCut = 0;
       const burnOut = p.isPlayer && p.burnCut > 0;
       if (burn && p.fuel > 0.03 && !burnOut) {
         p.burnRamp += dt / 0.3;
@@ -834,7 +882,7 @@ export class GameSim {
         p.fuel -= dt / drain;
         if (p.fuel < 0) p.fuel = 0;
       } else {
-        const drop = burnOut ? dt / 0.1 : dt / 0.16;
+        const drop = burnOut ? dt / (0.1 / pace) : dt / 0.16;
         p.burnRamp -= drop;
         if (p.burnRamp < 0) p.burnRamp = 0;
         p.burning = p.burnRamp > 0.04;
@@ -842,7 +890,7 @@ export class GameSim {
         if (p.fuel > 1) p.fuel = 1;
       }
 
-      let spd = BASE_SPEED * p.speedMul;
+      let spd = BASE_SPEED * p.speedMul * (p.isPlayer ? (this.speedBonus || 1) : 1 + bite * 0.12);
       if (over) spd *= 1.22;
       spd *= 1 + 0.3 * p.burnRamp;
       if (p.isPlayer && this._chaseCap > 0 && spd > this._chaseCap) spd = this._chaseCap;
@@ -937,7 +985,8 @@ export class GameSim {
       if (past || p.burnCut || (outward > 0.2 && p.burnRamp > 0.12)) {
         let rate = past ? 2.6 + 2.0 * t : 2.4;
         if (outward > 0.15) rate += 3.1 * outward;
-        if (p.burnCut && outward > 0.05) rate += 3.6;
+        if (p.burnCut && outward > 0.05) rate += 3.6 * (p.isPlayer ? (this.speedBonus || 1) : 1);
+        if (p.isPlayer && this.speedBonus > 1 && outward > 0.05) rate += 8 * (this.speedBonus - 1);
         if (p.burnRamp > 0.15 && outward > 0.1) rate += 1.4 * p.burnRamp;
         const step = rate * dt;
         if (err > step) p.heading += step;
@@ -996,7 +1045,8 @@ export class GameSim {
     const over = p.overT > 0;
     if (p.gunMod === GUN.SPREAD && p.weaponT > 0) {
       const nose = this._aimAssist(p, p.heading);
-      for (let i = 0; i < 5; i++) this._shoot(p, nose + SPREAD[i], 660, 6, 0.5, 3.4, GUN.SPREAD);
+      const fan = p.startGun ? 1.85 : 1;
+      for (let i = 0; i < 5; i++) this._shoot(p, nose + SPREAD[i] * fan, 660, 6, 0.5, 3.4, GUN.SPREAD);
       this._arm(p, over ? 0.15 : 0.19);
     } else if (p.gunMod === GUN.FLAK && p.weaponT > 0) {
       for (let i = 0; i < 5; i++) {
@@ -1009,11 +1059,12 @@ export class GameSim {
       this._shoot(p, nose, p.isPlayer ? 1040 : 760, 10, p.isPlayer ? 0.62 : 0.82, 4.2, GUN.NONE);
       this._arm(p, over ? 0.095 : 0.13);
     }
-    p.flash = 0.05;
+    p.flash = p.isPlayer ? 0.05 + (this.gunsTier || 0) * 0.018 : 0.05;
   }
 
   _arm(p, cd) {
     if (p.isPlayer && this.kit) cd *= this.kit.fireMul;
+    if (p.isPlayer && this.fireBonus) cd *= this.fireBonus;
     p.fireCd = cd;
   }
 
@@ -1053,7 +1104,7 @@ export class GameSim {
     b.vx = c * speed + Math.cos(p.heading) * p.speed * inherit;
     b.vy = s * speed + Math.sin(p.heading) * p.speed * inherit;
     b.life = life;
-    b.dmg = dmg;
+    b.dmg = p.isPlayer && this.dmgBonus ? dmg * this.dmgBonus : dmg;
     b.r = r;
     b.owner = p.id;
     b.kind = kind;
@@ -1353,19 +1404,59 @@ export class GameSim {
     }
   }
 
-  _pickups() {
+  _pickups(dt) {
+    const crates = this.crates;
+    const you = this.player;
+    for (let j = 0; j < crates.length; j++) {
+      const c = crates[j];
+      if (!c.active) {
+        c.tug = 0;
+        c.latch = 0;
+        c.tugT = 0;
+        continue;
+      }
+      if (c.latch && (!you || !you.alive)) {
+        c.latch = 0;
+        c.tugT = 0;
+      }
+      if (c.tugT > 0) c.tugT -= dt;
+      c.tug = 0;
+    }
     const ps = this.planes;
     for (let i = 0; i < ps.length; i++) {
       const p = ps[i];
       if (!p.alive) continue;
-      for (let j = 0; j < this.crates.length; j++) {
-        const c = this.crates[j];
+      if (p.startGun && p.invuln > 3.6) continue;
+      for (let j = 0; j < crates.length; j++) {
+        const c = crates[j];
         if (!c.active) continue;
+        if (c.latch && !p.isPlayer) continue;
         const dx = c.x - p.x;
         const dy = c.y - p.y;
-        if (dx * dx + dy * dy > 40 * 40) continue;
+        const reach = p.isPlayer ? (this.magnetR || 40) : 40;
+        const d2 = dx * dx + dy * dy;
+        const latched = p.isPlayer && c.latch === p.id;
+        if (!latched && d2 > reach * reach) continue;
+        if (p.isPlayer) {
+          if (!latched) {
+            c.latch = p.id;
+            c.tugT = 0.62;
+          }
+          const d = Math.sqrt(d2) || 1;
+          const remain = c.tugT > 0.016 ? c.tugT : 0.016;
+          const step = Math.max(0, d - 18) * Math.min(1, dt / remain);
+          if (step > 0) {
+            c.x -= (dx / d) * step;
+            c.y -= (dy / d) * step;
+          }
+          c.tug = 1;
+          if (c.tugT > 0) continue;
+        }
         this._applyCrate(p, c.type);
         c.active = false;
+        c.tug = 0;
+        c.latch = 0;
+        c.tugT = 0;
         this.emit(EV_PICKUP, p.x, p.y, p.id, c.type, 0);
       }
     }
@@ -1381,6 +1472,7 @@ export class GameSim {
       p.overT = 6.5;
       return;
     }
+    p.startGun = false;
     p.gunMod = type;
     p.weaponT = GUN_TIME[type] || 8;
     if (type === CRATE.MISSILE) p.missileCd = 0.12;

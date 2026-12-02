@@ -60,6 +60,7 @@ export class Renderer {
     this.offD = [0, 0, 0, 0];
     this.paper = makePaperTile();
     this.showReticle = false;
+    this.curls = Object.create(null);
     this.retX = 0;
     this.retY = 0;
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -84,11 +85,11 @@ export class Renderer {
       this.canvas.width = pw;
       this.canvas.height = ph;
     }
-    // Shorter side shows ~1550 world units, about 2.2× the old 700-unit view.
-    const span = 1550;
+    // Shorter side shows about 1200 world units.
+    const span = 1200;
     let zoom = Math.min(w, h) / span;
-    if (zoom < 0.24) zoom = 0.24;
-    if (zoom > 0.62) zoom = 0.62;
+    if (zoom < 0.3) zoom = 0.3;
+    if (zoom > 1.05) zoom = 1.05;
     this.zoom = zoom;
   }
 
@@ -315,6 +316,7 @@ export class Renderer {
     this.drawBullets(ctx, sim, alpha);
     this.drawMissiles(ctx, sim, alpha);
     this.drawPlanes(ctx, sim, alpha);
+    this.drawMagnet(ctx, sim);
     this.drawClouds(ctx, sim, false);
     this.drawLasers(ctx, sim, alpha);
     this.drawParts(ctx);
@@ -381,6 +383,58 @@ export class Renderer {
     }
   }
 
+  drawMagnet(ctx, sim) {
+    const p = sim.player;
+    if (!p || !p.alive) return;
+    const z = this.viewZoom() || 1;
+    const px = (n) => n / z;
+    let any = false;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (let i = 0; i < sim.crates.length; i++) {
+      const c = sim.crates[i];
+      if (!c.active || !c.tug) continue;
+      if (!this.near(c.x, c.y, 160) && !this.near(p.x, p.y, 80)) continue;
+      any = true;
+      const ang = Math.atan2(c.y - p.y, c.x - p.x);
+      const sx = p.x + Math.cos(ang) * 24;
+      const sy = p.y + Math.sin(ang) * 24;
+      const mx = (sx + c.x) * 0.5 + Math.sin(ang) * 28;
+      const my = (sy + c.y) * 0.5 - Math.cos(ang) * 28;
+      ctx.strokeStyle = "#7a341c";
+      ctx.lineWidth = px(3.1);
+      ctx.setLineDash([px(16), px(9)]);
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(mx, my, c.x, c.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const hook = px(14);
+      ctx.lineWidth = px(3.4);
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y);
+      ctx.lineTo(c.x - Math.cos(ang - 0.65) * hook, c.y - Math.sin(ang - 0.65) * hook);
+      ctx.moveTo(c.x, c.y);
+      ctx.lineTo(c.x - Math.cos(ang + 0.65) * hook, c.y - Math.sin(ang + 0.65) * hook);
+      ctx.stroke();
+    }
+    if (any) {
+      const r = sim.magnetR || 90;
+      ctx.strokeStyle = "#6b4428";
+      ctx.lineWidth = px(2.4);
+      const steps = 7;
+      for (let i = 0; i < steps; i++) {
+        const a0 = (i / steps) * TAU + 0.08;
+        const a1 = a0 + (TAU / steps) * 0.55;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, a0, a1);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   drawBullets(ctx, sim, alpha) {
     const bag = sim.bullets;
     for (let i = 0; i < bag.n; i++) {
@@ -392,13 +446,14 @@ export class Renderer {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(ang);
-      const len = b.kind === 4 ? 6 : 8;
+      const guns = b.owner === sim.player.id ? (sim.gunsTier || 0) : 0;
+      const len = (b.kind === 4 ? 6 : 8) + guns * 2.4;
       ctx.lineCap = "round";
       if (b.kind === 1) ctx.strokeStyle = "#b36a12";
       else if (b.kind === 4) ctx.strokeStyle = "#4f5d28";
       else if (b.owner === sim.player.id) ctx.strokeStyle = PAPER;
       else ctx.strokeStyle = INK;
-      ctx.lineWidth = b.kind === 4 ? 3.4 : 2.4;
+      ctx.lineWidth = (b.kind === 4 ? 3.4 : 2.4) + guns * 0.85;
       ctx.beginPath();
       ctx.moveTo(-len * 0.5, 0);
       ctx.lineTo(len * 0.5, b.kind === 4 ? 0.6 : 0);
@@ -468,6 +523,7 @@ export class Renderer {
       const h = lerpAng(p.pHeading, p.heading, alpha);
       if (!this.near(x, y, 50)) continue;
       this.drawTrail(ctx, p, x, y, h);
+      this.drawCurls(ctx, p, x, y, h, sim.time);
       let fade = 1;
       if (p.hidden) fade = p.isPlayer ? 0.8 : 0.36;
       if (p.invuln > 0) {
@@ -489,8 +545,19 @@ export class Renderer {
       const i = (start + k) % TRAIL;
       const tx = p.trail[i * 2];
       const ty = p.trail[i * 2 + 1];
-      if (k === 0) ctx.moveTo(tx, ty);
-      else ctx.lineTo(tx, ty);
+      if (k === 0) {
+        if (p.engineTier > 0 && n >= 2) {
+          const j = (start + 1) % TRAIL;
+          const nx = p.trail[j * 2];
+          const ny = p.trail[j * 2 + 1];
+          const dx = tx - nx;
+          const dy = ty - ny;
+          const len = Math.hypot(dx, dy) || 1;
+          const extra = 56 * p.engineTier;
+          ctx.moveTo(tx + (dx / len) * extra, ty + (dy / len) * extra);
+          ctx.lineTo(tx, ty);
+        } else ctx.moveTo(tx, ty);
+      } else ctx.lineTo(tx, ty);
     }
     ctx.lineTo(x - Math.cos(h) * 16, y - Math.sin(h) * 16);
     ctx.lineCap = "round";
@@ -501,11 +568,96 @@ export class Renderer {
     }
     if (p.burning) ctx.strokeStyle = this.reduced ? "rgba(194,69,45,0.45)" : "rgba(194,69,45,0.72)";
     else if (p.overT > 0) ctx.strokeStyle = "rgba(179,106,18,0.55)";
+    else if (p.trailStyle === "chalk") ctx.strokeStyle = "rgba(246,239,226,0.9)";
+    else if (p.trailStyle === "rust") ctx.strokeStyle = "rgba(122,52,28,0.8)";
     else if (p.trailInk) ctx.strokeStyle = p.trailInk;
     else ctx.strokeStyle = "rgba(42,33,24,0.28)";
     const ramp = p.burnRamp > 0 ? p.burnRamp : p.burning ? 1 : 0;
-    ctx.lineWidth = 1.7 + (this.reduced ? 0.8 : 2.2) * ramp;
+    ctx.lineWidth = 1.7 + (this.reduced ? 0.8 : 2.2) * ramp + (p.engineTier || 0) * 1.35;
+    if (!p.burning && p.trailStyle === "chalk") ctx.lineWidth += 2.4;
+    if (!p.burning && p.trailStyle === "rust") ctx.setLineDash([8, 6]);
     ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  drawCurls(ctx, p, x, y, h, time) {
+    if (!p.agilityTier) return;
+    const z = this.viewZoom() || 1;
+    let bag = this.curls[p.id];
+    if (!bag) {
+      bag = { lx: [], ly: [], lt: [], rx: [], ry: [], rt: [] };
+      this.curls[p.id] = bag;
+    }
+    const life = 0.6;
+    const prune = (xs, ys, ts) => {
+      let cut = 0;
+      while (cut < ts.length && time - ts[cut] > life) cut++;
+      if (cut) {
+        xs.splice(0, cut);
+        ys.splice(0, cut);
+        ts.splice(0, cut);
+      }
+    };
+    prune(bag.lx, bag.ly, bag.lt);
+    prune(bag.rx, bag.ry, bag.rt);
+    const turning = p.angVel > 0.4 || p.angVel < -0.4 || p.bank > 0.22 || p.bank < -0.22;
+    const last = bag.lt.length ? bag.lt[bag.lt.length - 1] : 0;
+    if (turning && time - last > 0.07) {
+      const px = -Math.sin(h);
+      const py = Math.cos(h);
+      const span = 20;
+      bag.lx.push(x + px * span);
+      bag.ly.push(y + py * span);
+      bag.lt.push(time);
+      bag.rx.push(x - px * span);
+      bag.ry.push(y - py * span);
+      bag.rt.push(time);
+      if (bag.lt.length > 16) {
+        bag.lx.shift();
+        bag.ly.shift();
+        bag.lt.shift();
+        bag.rx.shift();
+        bag.ry.shift();
+        bag.rt.shift();
+      }
+    }
+    const side = p.bank >= 0 ? 1 : -1;
+    this.strokeCurl(ctx, bag.lx, bag.ly, p.agilityTier, z, side);
+    this.strokeCurl(ctx, bag.rx, bag.ry, p.agilityTier, z, -side);
+  }
+
+  strokeCurl(ctx, xs, ys, tier, z, hook) {
+    if (xs.length < 2) return;
+    ctx.save();
+    ctx.strokeStyle = "#8d4a32";
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    const base = (1.55 + tier * 0.28) / z;
+    const n = xs.length;
+    for (let i = n - 1; i > 0; i--) {
+      const u = (n - 1 - i) / (n - 1);
+      ctx.globalAlpha = 0.9 * (1 - u * 0.82);
+      ctx.lineWidth = base * (1 - u * 0.72);
+      ctx.beginPath();
+      ctx.moveTo(xs[i], ys[i]);
+      ctx.lineTo(xs[i - 1], ys[i - 1]);
+      ctx.stroke();
+    }
+    const x0 = xs[0];
+    const y0 = ys[0];
+    const x1 = xs[1];
+    const y1 = ys[1];
+    const dx = x0 - x1;
+    const dy = y0 - y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const curl = (7 + tier * 2.5) * hook;
+    ctx.globalAlpha = 0.28;
+    ctx.lineWidth = base * 0.35;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo(x0 + (-dy / len) * curl, y0 + (dx / len) * curl, x0 + (dx / len) * (6 + tier * 2), y0 + (dy / len) * (6 + tier * 2));
+    ctx.stroke();
+    ctx.restore();
   }
 
   paintPlane(ctx, p, x, y, h, alpha, time) {
@@ -514,9 +666,29 @@ export class Renderer {
     ctx.rotate(h);
     const z = this.viewZoom() || 1;
     const natural = 52 * z;
-    const boost = Math.min(1.65, Math.max(1, 32 / natural));
+    const boost = Math.min(1.8, Math.max(1, 40 / natural));
     ctx.scale(1.16 * boost, 1.16 * boost);
     ctx.globalAlpha = alpha;
+    if (p.engineTier > 0) {
+      const lines = 2 + p.engineTier * 2;
+      ctx.save();
+      ctx.strokeStyle = INK;
+      ctx.globalAlpha = alpha * (0.45 + p.engineTier * 0.12);
+      ctx.lineWidth = 1.7;
+      ctx.lineCap = "round";
+      for (let i = 0; i < lines; i++) {
+        const yy = (i - (lines - 1) / 2) * 4.2;
+        const wobble = this.reduced ? 0 : Math.sin(time * 8 + i * 1.7) * 1.4;
+        const len = 14 + p.engineTier * 12;
+        const back = 34 + p.engineTier * 8;
+        ctx.beginPath();
+        ctx.moveTo(-back - wobble, yy);
+        ctx.lineTo(-back - len, yy + wobble * 0.35);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.globalAlpha = alpha;
+    }
     paintInkPlane(ctx, p, time, this.reduced);
     ctx.restore();
 
@@ -664,7 +836,7 @@ export class Renderer {
       const ny = y - 26 / z;
       ctx.fillStyle = INK;
       ctx.fillText(p.name, x, ny);
-      const hp = p.hp / PLANE_HP;
+      const hp = p.hp / (p.maxHp || PLANE_HP);
       const w = 30 / z;
       const bar = 3.2 / z;
       ctx.fillStyle = "rgba(36,28,22,0.18)";

@@ -202,6 +202,33 @@ canvas {
   color: #7a341c;
 }
 
+.loadout-tag {
+  position: absolute;
+  left: 50%;
+  top: calc(max(10px, env(safe-area-inset-top)) + 92px);
+  transform: translateX(-50%) rotate(-1.2deg);
+  margin: 0;
+  max-width: min(520px, 86vw);
+  text-align: center;
+  background: #f6edd9;
+  border: 2px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  padding: 5px 12px;
+  font-family: var(--display);
+  font-size: 18px;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.qa-note {
+  font-family: var(--ui);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #7a341c;
+  white-space: nowrap;
+}
+
 #hint {
   position: absolute;
   left: 50%;
@@ -653,6 +680,11 @@ input[type="text"], input:not([type]) {
 
 #shopBlurb { margin: 0; font-size: 15px; line-height: 1.35; }
 
+.shop-lists {
+  height: 460px;
+  overflow: auto;
+}
+
 .shop-lists h3 {
   margin: 10px 0 6px;
   font-family: var(--cond);
@@ -662,6 +694,28 @@ input[type="text"], input:not([type]) {
 }
 
 .shop-lists h3:first-child { margin-top: 0; }
+
+.shop-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.shop-tabs button {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-family: var(--cond);
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.shop-tabs button.on {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
 
 .item-list {
   display: flex;
@@ -701,6 +755,32 @@ input[type="text"], input:not([type]) {
   text-transform: none;
   color: var(--muted);
 }
+.item.upgrade .item-name {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+}
+.up-read {
+  font-family: var(--display);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--ink);
+}
+.up-bar {
+  position: relative;
+  display: block;
+  height: 7px;
+  margin-top: 2px;
+  border: 1.5px solid var(--ink);
+  background: transparent;
+}
+.up-bar i { position: absolute; left: 0; top: 0; bottom: 0; }
+.up-bar .up-next { background: rgba(42, 33, 24, 0.2); }
+.up-bar .up-now { background: var(--ink); }
 .item.on { background: #f6edd9; }
 .item.sel { outline: 2px solid var(--blue); outline-offset: -2px; }
 
@@ -723,7 +803,7 @@ input[type="text"], input:not([type]) {
     overflow: hidden;
   }
   .shop-stage { flex: 0 0 auto; }
-  .shop-lists { flex: 1 1 auto; min-height: 0; overflow: auto; overflow-x: hidden; padding-bottom: 8px; }
+  .shop-lists { flex: 1 1 auto; height: auto; min-height: 0; overflow: auto; overflow-x: hidden; padding-bottom: 8px; }
   #shopPreview { height: 112px; }
   .coin-chip { font-size: 22px; }
   .shop-name { font-size: 26px; }
@@ -733,3 +813,11 @@ input[type="text"], input:not([type]) {
 @media (prefers-reduced-motion: reduce) {
   button, .pad { transition: none; }
 }
+
+/* The phase attribute is the screen. A stale hidden flag cannot flash another card. */
+body[data-phase] .overlay { display: none !important; }
+body[data-phase="title"] #title,
+body[data-phase="dead"] #dead,
+body[data-phase="pause"] #pause,
+body[data-phase="debrief"] #debrief,
+body[data-phase="shop"] #shop { display: flex !important; }
