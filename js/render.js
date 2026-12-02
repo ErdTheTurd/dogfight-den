@@ -50,6 +50,7 @@ export class Renderer {
     this.camY = 0;
     this.shakeX = 0;
     this.shakeY = 0;
+    this.burnZoom = 0;
     this.lastSeq = 0;
     this.pCursor = 0;
     this.parts = new Array(PARTS);
@@ -124,13 +125,18 @@ export class Renderer {
   onEvent(e) {
     const player = this.sim.player;
     if (e.type === EV_HIT) {
-      this.sparks(e.x, e.y, e.c > 4 ? 7 : 3);
-      if (player && e.a === player.id && e.c > 4) this.addShake(0.32);
+      this.sparks(e.x, e.y, e.c > 4 ? 5 : 2);
+      if (player && e.b === player.id) this.marker(e.x, e.y);
+      if (player && e.a === player.id && e.c > 4) this.addShake(0.16);
     } else if (e.type === EV_KILL) {
       const plane = this.sim.planeById(e.a);
       this.boom(e.x, e.y, plane ? plane.color : INK, true);
-      if (e.c > 0 && player && e.b === player.id) this.floater(e.x, e.y - 16, e.c);
-      if (player && e.a === player.id) this.addShake(1);
+      if (e.c > 0 && player && e.b === player.id) {
+        this.floater(e.x, e.y - 16, e.c);
+        this.coins(e.x, e.y);
+        this.addShake(0.28);
+      }
+      if (player && e.a === player.id) this.addShake(0.7);
     } else if (e.type === EV_BOOM) {
       const col = e.c === 2 ? "#6b4428" : "#9d2f2f";
       this.boom(e.x, e.y, col, e.a > 40);
@@ -231,6 +237,38 @@ export class Renderer {
     }
   }
 
+  marker(x, y) {
+    const q = this.acquire();
+    if (!q) return;
+    q.kind = 6;
+    q.x = x;
+    q.y = y;
+    q.vx = 0;
+    q.vy = 0;
+    q.life = q.max = 0.28;
+    q.size = 11;
+    q.rot = 0.4;
+    q.color = INK;
+  }
+
+  coins(x, y) {
+    const n = this.reduced ? 3 : 7;
+    for (let i = 0; i < n; i++) {
+      const q = this.acquire();
+      if (!q) return;
+      const a = (i / n) * TAU;
+      const sp = 50 + (i % 3) * 28;
+      q.kind = 7;
+      q.x = x;
+      q.y = y;
+      q.vx = Math.cos(a) * sp;
+      q.vy = Math.sin(a) * sp - 20;
+      q.life = q.max = 0.45;
+      q.size = 4.5;
+      q.color = "#e4c37a";
+    }
+  }
+
   floater(x, y, pts) {
     const q = this.acquire();
     if (!q) return;
@@ -250,12 +288,14 @@ export class Renderer {
     const sim = this.sim;
     const player = sim.player;
     this.follow(player, alpha, dt);
+    const burnTarget = !this.reduced && player && player.alive && player.burning ? 1 : 0;
+    this.burnZoom += (burnTarget - this.burnZoom) * Math.min(1, dt * 9);
     this.shakeX += (0 - this.shakeX) * Math.min(1, dt * 16);
     this.shakeY += (0 - this.shakeY) * Math.min(1, dt * 16);
     this.stepParts(dt);
 
     const dpr = this.dpr;
-    const z = this.zoom;
+    const z = this.zoom * (1 - this.burnZoom * 0.09);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = OUTER;
     ctx.fillRect(0, 0, this.w, this.h);
@@ -451,12 +491,17 @@ export class Renderer {
       else ctx.lineTo(tx, ty);
     }
     ctx.lineTo(x - Math.cos(h) * 16, y - Math.sin(h) * 16);
-    if (p.burning) ctx.strokeStyle = "rgba(194,69,45,0.55)";
+    ctx.lineCap = "round";
+    if (p.burning && !this.reduced) {
+      ctx.strokeStyle = "rgba(194,69,45,0.28)";
+      ctx.lineWidth = 9;
+      ctx.stroke();
+    }
+    if (p.burning) ctx.strokeStyle = this.reduced ? "rgba(194,69,45,0.45)" : "rgba(194,69,45,0.72)";
     else if (p.overT > 0) ctx.strokeStyle = "rgba(179,106,18,0.55)";
     else if (p.trailInk) ctx.strokeStyle = p.trailInk;
     else ctx.strokeStyle = "rgba(42,33,24,0.28)";
-    ctx.lineWidth = p.burning ? 2.6 : 1.7;
-    ctx.lineCap = "round";
+    ctx.lineWidth = p.burning ? (this.reduced ? 2.4 : 3.6) : 1.7;
     ctx.stroke();
   }
 
@@ -558,6 +603,31 @@ export class Renderer {
         ctx.globalAlpha = u * 0.4;
         ctx.fillStyle = q.color;
         ctx.fill();
+        ctx.globalAlpha = 1;
+      } else if (q.kind === 6) {
+        ctx.save();
+        ctx.translate(q.x, q.y);
+        ctx.rotate(q.rot);
+        ctx.globalAlpha = u;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-q.size, 0);
+        ctx.lineTo(q.size, 0);
+        ctx.moveTo(0, -q.size * 0.72);
+        ctx.lineTo(0, q.size * 0.72);
+        ctx.stroke();
+        ctx.restore();
+        ctx.globalAlpha = 1;
+      } else if (q.kind === 7) {
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, q.size * (0.7 + u * 0.5), 0, TAU);
+        ctx.globalAlpha = u;
+        ctx.fillStyle = q.color;
+        ctx.fill();
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = INK;
+        ctx.stroke();
         ctx.globalAlpha = 1;
       } else if (q.kind === 5) {
         ctx.globalAlpha = u;

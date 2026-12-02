@@ -171,6 +171,15 @@ function paintPurse() {
   $("purseDead").textContent = "Purse " + n;
 }
 
+function coinsForKill(streak) {
+  const s = streak < 1 ? 1 : streak > 6 ? 6 : streak;
+  let n = 20;
+  if (s >= 2) n += (s > 5 ? 5 : s) * 2;
+  if (s >= 3) n += 6;
+  if (s >= 5) n += 8;
+  return n;
+}
+
 function grantCoins(n) {
   if (n <= 0) return;
   app.hangar.coins += n;
@@ -224,10 +233,7 @@ function pollPurse(steps) {
     const e = ev[i];
     if (e.seq <= app.pSeq || e.seq > sim.seq) continue;
     if (e.type === EV_KILL && e.b === player.id) {
-      const streak = player.streak > 5 ? 5 : player.streak;
-      gain += 28 + (streak > 0 ? streak : 0) * 5;
-      if (player.streak === 3) gain += 10;
-      if (player.streak === 5) gain += 14;
+      gain += coinsForKill(player.streak);
     } else if (e.type === EV_PICKUP && e.a === player.id) {
       gain += 8;
     }
@@ -235,8 +241,8 @@ function pollPurse(steps) {
   app.pSeq = sim.seq;
   if (app.phase === "play" && player.alive && player.joined) {
     app.air += steps * STEP;
-    while (app.air >= 6) {
-      app.air -= 6;
+    while (app.air >= 12) {
+      app.air -= 12;
       gain += 1;
     }
   } else if (!player.alive) {
@@ -285,6 +291,7 @@ function pollAudio() {
     else if (e.type === EV_KILL && nearCam(e.x, e.y)) app.audio.boom(true);
     else if (e.type === EV_BOOM && nearCam(e.x, e.y)) app.audio.boom(e.a > 50);
     else if (e.type === EV_PICKUP && player && e.a === player.id) app.audio.pickup();
+    else if (e.type === EV_HIT && player && e.b === player.id) app.audio.tag();
     else if (e.type === EV_HIT && player && e.a === player.id && e.c > 4) app.audio.hit();
     else if (e.type === EV_MISSILE && player && e.a === player.id) app.audio.missile();
   }

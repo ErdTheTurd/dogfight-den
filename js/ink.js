@@ -516,7 +516,7 @@ export function paintInkPlane(ctx, p, time, reduced) {
 
   if (p.burning || p.overT > 0) {
     ctx.fillStyle = p.overT > 0 ? "#b36a12" : "#c2452d";
-    const extra = p.burning ? 8 : 0;
+    const extra = p.burning ? 18 : 0;
     ctx.beginPath();
     ctx.moveTo(-16, 0);
     ctx.quadraticCurveTo(-22, 2, -27 - extra, 3.2);
