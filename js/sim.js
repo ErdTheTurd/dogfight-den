@@ -100,6 +100,8 @@ function makePlane(id) {
     accent: PLAYER_LOOK.accent,
     trim: PLAYER_LOOK.trim,
     mark: 0,
+    trailInk: "",
+    maxHp: PLANE_HP,
     speedMul: 1,
     turnMul: 1,
     x: 0, y: 0, px: 0, py: 0,
@@ -208,11 +210,30 @@ export class GameSim {
     you.accent = PLAYER_LOOK.accent;
     you.trim = PLAYER_LOOK.trim;
     you.mark = PLAYER_LOOK.mark;
+    you.trailInk = "";
     you.persona = PERSONA.ace;
     you.speedMul = 1;
     you.turnMul = 1.02;
     you.orbit = 1;
     you.name = "Redtail";
+    this._paintPlayer();
+  }
+
+  applyLoadout(skin, kit) {
+    this.skin = skin || null;
+    this.kit = kit || null;
+    this._paintPlayer();
+  }
+
+  _paintPlayer() {
+    const you = this.player;
+    const skin = this.skin;
+    if (!you || !skin) return;
+    you.color = skin.color;
+    you.accent = skin.accent;
+    you.trim = skin.trim;
+    you.mark = skin.mark | 0;
+    you.trailInk = skin.trail || "";
   }
 
   _scatterClouds() {
@@ -341,7 +362,8 @@ export class GameSim {
     p.angVel = 0;
     p.bank = 0;
     p.speed = BASE_SPEED;
-    p.hp = PLANE_HP;
+    p.maxHp = p.isPlayer && this.kit ? this.kit.hp : PLANE_HP;
+    p.hp = p.maxHp;
     p.alive = true;
     p.invuln = invuln == null ? 1.6 : invuln;
     p.respawn = 0;
@@ -674,7 +696,8 @@ export class GameSim {
       }
 
       const over = p.overT > 0;
-      const maxAV = MAX_AV * p.turnMul * (over ? 1.1 : 1) * (brake ? 1.62 : 1);
+      const kit = p.isPlayer ? this.kit : null;
+      const maxAV = MAX_AV * p.turnMul * (kit ? kit.turnMul : 1) * (over ? 1.1 : 1) * (brake ? 1.62 * (kit ? kit.brakeMul : 1) : 1);
       const idleStick = steer > -0.04 && steer < 0.04;
       if (idleStick) {
         const settle = 28 * dt;
@@ -696,13 +719,15 @@ export class GameSim {
       if (p.heading > Math.PI) p.heading -= Math.PI * 2;
       else if (p.heading < -Math.PI) p.heading += Math.PI * 2;
 
+      const drain = kit ? kit.fuelDrain : 1.15;
+      const fill = kit ? kit.fuelFill : 2.05;
       if (burn && p.fuel > 0.03) {
         p.burning = true;
-        p.fuel -= dt / 1.15;
+        p.fuel -= dt / drain;
         if (p.fuel < 0) p.fuel = 0;
       } else {
         p.burning = false;
-        p.fuel += dt / 2.05;
+        p.fuel += dt / fill;
         if (p.fuel > 1) p.fuel = 1;
       }
 
@@ -801,19 +826,24 @@ export class GameSim {
     if (p.gunMod === GUN.SPREAD && p.weaponT > 0) {
       const nose = this._aimAssist(p, p.heading);
       for (let i = 0; i < 5; i++) this._shoot(p, nose + SPREAD[i], 660, 6, 0.5, 3.4, GUN.SPREAD);
-      p.fireCd = over ? 0.15 : 0.19;
+      this._arm(p, over ? 0.15 : 0.19);
     } else if (p.gunMod === GUN.FLAK && p.weaponT > 0) {
       for (let i = 0; i < 5; i++) {
         const a = p.heading + (this.rng() - 0.5) * 0.62;
         this._shoot(p, a, 360, 7, 0.4, 4.4, GUN.FLAK);
       }
-      p.fireCd = over ? 0.3 : 0.38;
+      this._arm(p, over ? 0.3 : 0.38);
     } else {
       const nose = this._aimAssist(p, p.heading);
       this._shoot(p, nose, 760, 10, 0.82, 4.2, GUN.NONE);
-      p.fireCd = over ? 0.095 : 0.13;
+      this._arm(p, over ? 0.095 : 0.13);
     }
     p.flash = 0.05;
+  }
+
+  _arm(p, cd) {
+    if (p.isPlayer && this.kit) cd *= this.kit.fireMul;
+    p.fireCd = cd;
   }
 
   _aimAssist(p, ang) {

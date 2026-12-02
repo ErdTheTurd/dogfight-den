@@ -87,7 +87,8 @@ export class Hud {
     }
     this.text(this.streak, p.streak >= 2 ? "Streak " + p.streak : "");
 
-    const hp = p.hp / PLANE_HP;
+    const maxHp = p.maxHp || PLANE_HP;
+    const hp = p.hp / maxHp;
     const hpPct = (hp < 0 ? 0 : hp > 1 ? 1 : hp) * 100;
     if (hpPct !== this.hpPct) {
       this.hpPct = hpPct;

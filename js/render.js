@@ -453,6 +453,7 @@ export class Renderer {
     ctx.lineTo(x - Math.cos(h) * 16, y - Math.sin(h) * 16);
     if (p.burning) ctx.strokeStyle = "rgba(194,69,45,0.55)";
     else if (p.overT > 0) ctx.strokeStyle = "rgba(179,106,18,0.55)";
+    else if (p.trailInk) ctx.strokeStyle = p.trailInk;
     else ctx.strokeStyle = "rgba(42,33,24,0.28)";
     ctx.lineWidth = p.burning ? 2.6 : 1.7;
     ctx.lineCap = "round";

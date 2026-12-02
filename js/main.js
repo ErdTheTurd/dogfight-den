@@ -4,10 +4,13 @@
  */
 
 import { AudioBus } from "./audio.js";
+import { kitById, skinById } from "./catalog.js";
+import { Shop } from "./hangar.js";
 import { Input } from "./input.js";
 import { Renderer } from "./render.js";
 import { LocalSession } from "./session.js";
 import { EV_BOOM, EV_HIT, EV_KILL, EV_MISSILE, EV_PICKUP, GameSim } from "./sim.js";
+import { loadHangar, saveHangar } from "./store.js";
 import { Hud } from "./ui.js";
 
 const STEP = 1 / 60;
@@ -67,7 +70,8 @@ function setPhase(next) {
   $("dead").hidden = next !== "dead";
   $("pause").hidden = next !== "pause";
   $("debrief").hidden = next !== "debrief";
-  $("hud").hidden = next === "title" || next === "debrief";
+  $("shop").hidden = next !== "shop";
+  $("hud").hidden = next === "title" || next === "debrief" || next === "shop";
   $("pauseBtn").hidden = next !== "play" && next !== "dead";
   if (next !== "play" || app.hintDone) $("hint").hidden = true;
 }
@@ -160,6 +164,66 @@ function hangar() {
   setPhase("title");
 }
 
+function paintPurse() {
+  const n = app.hangar.coins | 0;
+  $("purseHud").textContent = String(n);
+  $("purseTitle").textContent = n + (n === 1 ? " coin" : " coins");
+  $("purseDead").textContent = "Purse " + n;
+}
+
+function grantCoins(n) {
+  if (n <= 0) return;
+  app.hangar.coins += n;
+  if (app.hangar.coins > 999999) app.hangar.coins = 999999;
+  app.hangar = saveHangar(app.hangar);
+  app.shop.sync(app.hangar);
+  paintPurse();
+}
+
+function pollPurse(steps) {
+  const sim = app.sim;
+  const player = sim.player;
+  const ev = sim.ev;
+  let gain = 0;
+  for (let i = 0; i < ev.length; i++) {
+    const e = ev[i];
+    if (e.seq <= app.pSeq || e.seq > sim.seq) continue;
+    if (e.type === EV_KILL && e.b === player.id) {
+      const streak = player.streak > 5 ? 5 : player.streak;
+      gain += 8 + (streak > 0 ? streak : 0) * 2;
+      if (player.streak === 3) gain += 8;
+      if (player.streak === 5) gain += 12;
+    } else if (e.type === EV_PICKUP && e.a === player.id) {
+      gain += 5;
+    }
+  }
+  app.pSeq = sim.seq;
+  if (app.phase === "play" && player.alive && player.joined) {
+    app.air += steps * STEP;
+    while (app.air >= 10) {
+      app.air -= 10;
+      gain += 1;
+    }
+  } else if (!player.alive) {
+    app.air = 0;
+  }
+  grantCoins(gain);
+}
+
+function openShop() {
+  if (app.phase !== "title" && app.phase !== "dead" && app.phase !== "debrief") return;
+  app.shopFrom = app.phase;
+  app.shop.open();
+  setPhase("shop");
+  app.audio.engineAt(0, false, false);
+}
+
+function closeShop() {
+  if (app.phase !== "shop") return;
+  app.shop.close();
+  setPhase(app.shopFrom || "title");
+}
+
 function toggleMute() {
   app.audio.resume();
   const muted = !app.audio.muted;
@@ -226,6 +290,7 @@ function frame(now) {
       app.acc -= STEP;
       steps++;
     }
+    pollPurse(steps);
   }
 
   if (player.joined && sim.started) {
@@ -277,11 +342,27 @@ function boot() {
   const canvas = $("c");
   const sim = new GameSim();
   app.sim = sim;
+  app.hangar = loadHangar();
+  sim.applyLoadout(skinById(app.hangar.skin), kitById(app.hangar.kit));
   app.session = new LocalSession(sim);
   app.renderer = new Renderer(canvas, sim);
   app.input = new Input(canvas, $("burn"), $("brake"));
   app.audio = new AudioBus();
   app.hud = new Hud(document);
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  app.shop = new Shop({
+    state: app.hangar,
+    reduced: motion.matches,
+    onChange(state) {
+      app.hangar = saveHangar(state);
+      app.shop.state = app.hangar;
+      app.sim.applyLoadout(skinById(app.hangar.skin), kitById(app.hangar.kit));
+      paintPurse();
+    },
+  });
+  app.air = 0;
+  app.pSeq = sim.seq;
+  paintPurse();
   app.best = loadBest();
   app.hud.setBest(app.best);
   app.debug = /(?:\?|&)debug\b/.test(location.search);
@@ -295,9 +376,9 @@ function boot() {
     $("muteBtn").setAttribute("aria-pressed", "true");
   }
 
-  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const applyMotion = () => {
     sim.reducedMotion = motion.matches;
+    if (app.shop) app.shop.setReduced(motion.matches);
   };
   applyMotion();
   motion.addEventListener("change", applyMotion);
@@ -307,6 +388,9 @@ function boot() {
   applyPads();
   pads.addEventListener("change", applyPads);
 
+  $("openShop").addEventListener("click", openShop);
+  $("openShopDead").addEventListener("click", openShop);
+  $("shopBack").addEventListener("click", closeShop);
   $("go").addEventListener("click", takeOff);
   $("titleForm").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -317,7 +401,7 @@ function boot() {
   $("resume").addEventListener("click", resume);
   $("endFromPause").addEventListener("click", endSortie);
   $("fly").addEventListener("click", flyAgain);
-  $("toHangar").addEventListener("click", hangar);
+  $("toHangar").addEventListener("click", openShop);
   $("pauseBtn").addEventListener("click", () => {
     app.audio.resume();
     if (app.phase === "pause") resume();
@@ -331,7 +415,8 @@ function boot() {
     }
     app.audio.resume();
     if (e.code === "Escape") {
-      if (app.phase === "play" || app.phase === "dead") pause();
+      if (app.phase === "shop") closeShop();
+      else if (app.phase === "play" || app.phase === "dead") pause();
       else if (app.phase === "pause") resume();
       else if (app.phase === "debrief") hangar();
     } else if (e.code === "KeyM") {
