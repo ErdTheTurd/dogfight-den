@@ -490,8 +490,19 @@ export class Renderer {
       const i = (start + k) % TRAIL;
       const tx = p.trail[i * 2];
       const ty = p.trail[i * 2 + 1];
-      if (k === 0) ctx.moveTo(tx, ty);
-      else ctx.lineTo(tx, ty);
+      if (k === 0) {
+        if (p.engineTier > 0 && n >= 2) {
+          const j = (start + 1) % TRAIL;
+          const nx = p.trail[j * 2];
+          const ny = p.trail[j * 2 + 1];
+          const dx = tx - nx;
+          const dy = ty - ny;
+          const len = Math.hypot(dx, dy) || 1;
+          const extra = 18 * p.engineTier;
+          ctx.moveTo(tx + (dx / len) * extra, ty + (dy / len) * extra);
+          ctx.lineTo(tx, ty);
+        } else ctx.moveTo(tx, ty);
+      } else ctx.lineTo(tx, ty);
     }
     ctx.lineTo(x - Math.cos(h) * 16, y - Math.sin(h) * 16);
     ctx.lineCap = "round";
@@ -507,7 +518,7 @@ export class Renderer {
     else if (p.trailInk) ctx.strokeStyle = p.trailInk;
     else ctx.strokeStyle = "rgba(42,33,24,0.28)";
     const ramp = p.burnRamp > 0 ? p.burnRamp : p.burning ? 1 : 0;
-    ctx.lineWidth = 1.7 + (this.reduced ? 0.8 : 2.2) * ramp;
+    ctx.lineWidth = 1.7 + (this.reduced ? 0.8 : 2.2) * ramp + (p.engineTier || 0) * 0.45;
     if (!p.burning && p.trailStyle === "chalk") ctx.lineWidth += 2.4;
     if (!p.burning && p.trailStyle === "rust") ctx.setLineDash([8, 6]);
     ctx.stroke();
@@ -523,6 +534,26 @@ export class Renderer {
     const boost = Math.min(1.8, Math.max(1, 40 / natural));
     ctx.scale(1.16 * boost, 1.16 * boost);
     ctx.globalAlpha = alpha;
+    if (p.engineTier > 0) {
+      const lines = p.engineTier + 1;
+      ctx.save();
+      ctx.strokeStyle = INK;
+      ctx.globalAlpha = alpha * 0.55;
+      ctx.lineWidth = 1.25;
+      ctx.lineCap = "round";
+      for (let i = 0; i < lines; i++) {
+        const y = (i - (lines - 1) / 2) * 5;
+        const wobble = this.reduced ? 0 : Math.sin(time * 8 + i * 1.7) * 1.1;
+        const len = 8 + p.engineTier * 5;
+        const back = 28 + p.engineTier * 3;
+        ctx.beginPath();
+        ctx.moveTo(-back - wobble, y);
+        ctx.lineTo(-back - len, y + wobble * 0.35);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.globalAlpha = alpha;
+    }
     paintInkPlane(ctx, p, time, this.reduced);
     ctx.restore();
 

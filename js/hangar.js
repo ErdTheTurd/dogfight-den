@@ -16,6 +16,7 @@ import {
   skinById,
   trailById,
   upById,
+  upgradeFace,
 } from "./catalog.js";
 import { paintInkPlane } from "./ink.js";
 
@@ -184,9 +185,24 @@ export class Shop {
       btn.dataset.kind = "up";
       btn.dataset.id = item.id;
       const chip = icon(PLANE_ICON, "#c2452d");
+      btn.classList.add("upgrade");
       const name = document.createElement("span");
       name.className = "item-name";
-      name.textContent = item.name;
+      const title = document.createElement("span");
+      title.textContent = item.name;
+      const stat = document.createElement("span");
+      stat.className = "up-read";
+      const bar = document.createElement("span");
+      bar.className = "up-bar";
+      const ahead = document.createElement("i");
+      ahead.className = "up-next";
+      const fill = document.createElement("i");
+      fill.className = "up-now";
+      bar.appendChild(ahead);
+      bar.appendChild(fill);
+      name.appendChild(title);
+      name.appendChild(stat);
+      name.appendChild(bar);
       const price = document.createElement("span");
       price.className = "item-price";
       btn.appendChild(chip);
@@ -198,7 +214,7 @@ export class Shop {
         this.refresh();
       });
       root.appendChild(btn);
-      this.rows["up:" + item.id] = { btn, price, name };
+      this.rows["up:" + item.id] = { btn, price, name, stat, ahead, fill };
     }
   }
 
@@ -206,8 +222,7 @@ export class Shop {
     this.reduced = !!reduced;
   }
 
-  sync(state) {
-    this.state = state;
+  sync() {
     this.refresh();
   }
 
@@ -313,6 +328,12 @@ export class Shop {
     row.btn.classList.toggle("on", tier > 0);
     row.btn.classList.toggle("sel", this.kind === "up" && this.sel === item.id);
     row.price.textContent = tier >= 3 ? "Full" : "Step " + tier;
+    if (row.stat) {
+      const face = upgradeFace(item.id, tier);
+      row.stat.textContent = face.text;
+      row.ahead.style.width = (face.next * 100) + "%";
+      row.fill.style.width = (face.now * 100) + "%";
+    }
   }
 
   applyPreview(item) {

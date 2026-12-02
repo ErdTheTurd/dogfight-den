@@ -238,6 +238,9 @@ export class GameSim {
     const stats = upgradeStats(extra && extra.ups);
     this.speedBonus = stats.speedMul;
     this.turnBonus = stats.turnMul;
+    this.engineTier = extra && extra.ups ? (extra.ups.engine | 0) : 0;
+    if (this.engineTier < 0) this.engineTier = 0;
+    if (this.engineTier > 3) this.engineTier = 3;
     this.hpBonus = stats.hpMul;
     this.fireBonus = stats.fireMul;
     this.dmgBonus = stats.dmgMul;
@@ -255,6 +258,7 @@ export class GameSim {
     you.accent = skin.accent;
     you.trim = skin.trim;
     you.mark = skin.mark | 0;
+    you.engineTier = this.engineTier | 0;
     you.trailInk = skin.trail || "";
     you.trailStyle = this.trailStyle || "cloth";
   }
@@ -839,7 +843,8 @@ export class GameSim {
         const delta = targetAV - p.angVel;
         const step = AV_ACCEL * (brake ? 1.85 : 1) * dt;
         p.angVel += clamp(delta, -step, step);
-        const bankTarget = clamp(p.angVel / MAX_AV, -1, 1);
+        const lean = p.isPlayer ? (this.turnBonus || 1) : 1;
+        const bankTarget = clamp(p.angVel / MAX_AV, -1, 1) * (1 + (lean - 1) * 1.8);
         const bankK = 1 - Math.exp(-dt / 0.08);
         p.bank += (bankTarget - p.bank) * bankK;
       }

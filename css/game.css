@@ -755,6 +755,32 @@ input[type="text"], input:not([type]) {
   text-transform: none;
   color: var(--muted);
 }
+.item.upgrade .item-name {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+}
+.up-read {
+  font-family: var(--display);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--ink);
+}
+.up-bar {
+  position: relative;
+  display: block;
+  height: 7px;
+  margin-top: 2px;
+  border: 1.5px solid var(--ink);
+  background: transparent;
+}
+.up-bar i { position: absolute; left: 0; top: 0; bottom: 0; }
+.up-bar .up-next { background: rgba(42, 33, 24, 0.2); }
+.up-bar .up-now { background: var(--ink); }
 .item.on { background: #f6edd9; }
 .item.sel { outline: 2px solid var(--blue); outline-offset: -2px; }
 
@@ -787,3 +813,11 @@ input[type="text"], input:not([type]) {
 @media (prefers-reduced-motion: reduce) {
   button, .pad { transition: none; }
 }
+
+/* The phase attribute is the screen. A stale hidden flag cannot flash another card. */
+body[data-phase] .overlay { display: none !important; }
+body[data-phase="title"] #title,
+body[data-phase="dead"] #dead,
+body[data-phase="pause"] #pause,
+body[data-phase="debrief"] #debrief,
+body[data-phase="shop"] #shop { display: flex !important; }

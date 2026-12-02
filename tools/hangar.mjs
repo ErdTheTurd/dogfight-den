@@ -1,7 +1,7 @@
 /**
  * Corruption cases for the hangar save. No browser, no network.
  */
-import { normalizeHangar } from "../js/store.js";
+import { normalizeHangar, openSession, persistSession } from "../js/store.js";
 
 function assert(cond, msg) {
   if (!cond) {
@@ -45,5 +45,48 @@ assert(kept.kits.indexOf("tank") >= 0 && kept.kit === "tank", "an equipped kit m
 
 const cap = normalizeHangar({ v: 1, coins: 1e12, skin: "redtail", kit: "stock" });
 assert(cap.coins === 999999, "coins cap");
+
+const saved = {
+  v: 2,
+  coins: 200,
+  skins: ["redtail"],
+  kits: ["stock"],
+  skin: "redtail",
+  kit: "stock",
+  ups: { engine: 1, agility: 1, armor: 0, guns: 0, magnet: 0 },
+};
+const qa = openSession(saved, true);
+const purse = qa.hangar;
+const ups = purse.ups;
+assert(purse.coins === 1200, "qa adds its coins once");
+purse.coins -= 300;
+purse.ups.engine = 3;
+purse.ups.agility = 3;
+let writes = 0;
+const hadStorage = "localStorage" in globalThis;
+const oldStorage = globalThis.localStorage;
+globalThis.localStorage = {
+  getItem() { return null; },
+  setItem() { writes += 1; },
+};
+const stayed = persistSession(qa);
+persistSession(qa);
+globalThis.localStorage = oldStorage;
+if (!hadStorage) delete globalThis.localStorage;
+assert(stayed === purse && stayed.ups === ups, "qa keeps the same purse object");
+assert(purse.coins === 900 && purse.ups.engine === 3 && purse.ups.agility === 3, "a qa visit survives back and fly");
+assert(writes === 0, "qa does not write the purse");
+
+const live = openSession(saved, false);
+live.hangar.coins -= 50;
+live.hangar.ups.engine = 2;
+globalThis.localStorage = {
+  getItem() { return null; },
+  setItem() {},
+};
+persistSession(live);
+globalThis.localStorage = oldStorage;
+if (!hadStorage) delete globalThis.localStorage;
+assert(live.hangar.coins === 150 && live.hangar.ups.engine === 2, "a normal save keeps the spend");
 
 console.log("hangar save ok");

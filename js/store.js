@@ -119,3 +119,49 @@ export function saveHangar(state) {
   }
   return clean;
 }
+
+/**
+ * One hangar object for the whole page load. QA adds its coins once.
+ * Later purchases and earnings mutate this same object.
+ */
+export function openSession(raw, qa) {
+  const hangar = normalizeHangar(raw);
+  if (qa) {
+    hangar.coins += 1000;
+    if (hangar.coins > COIN_CAP) hangar.coins = COIN_CAP;
+  }
+  return { hangar, qa: !!qa };
+}
+
+function writeUps(dst, src) {
+  dst.engine = src.engine;
+  dst.agility = src.agility;
+  dst.armor = src.armor;
+  dst.guns = src.guns;
+  dst.magnet = src.magnet;
+}
+
+/**
+ * QA never touches storage and never rebuilds the purse.
+ * A normal save copies normalized fields back into the same object,
+ * so the shop and the sortie keep holding the session purse.
+ */
+export function persistSession(session) {
+  if (!session || !session.hangar) return null;
+  if (session.qa) return session.hangar;
+  const clean = saveHangar(session.hangar);
+  const hangar = session.hangar;
+  hangar.v = clean.v;
+  hangar.coins = clean.coins;
+  hangar.skin = clean.skin;
+  hangar.kit = clean.kit;
+  hangar.trail = clean.trail;
+  hangar.perk = clean.perk;
+  hangar.skins = clean.skins;
+  hangar.kits = clean.kits;
+  hangar.trails = clean.trails;
+  hangar.perks = clean.perks;
+  if (!hangar.ups) hangar.ups = emptyUps();
+  writeUps(hangar.ups, clean.ups);
+  return hangar;
+}

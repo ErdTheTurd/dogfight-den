@@ -2,7 +2,9 @@
  * Headless sortie. Confirms the sim stays finite, shots land, and a
  * crate actually changes a plane. No DOM.
  */
+import { upgradeFace, upgradeStats } from "../js/catalog.js";
 import { GameSim } from "../js/sim.js";
+import { stepScreen } from "../js/screens.js";
 import { CRATE, WARN_R } from "../js/content.js";
 
 const sim = new GameSim(42);
@@ -415,6 +417,44 @@ for (let i = 0; i < 24; i++) {
   });
 }
 if (ace.angVel < 3.5) throw new Error("agility upgrade " + ace.angVel);
+if (ace.bank < 1.15) throw new Error("agility bank " + ace.bank);
+if (ace.engineTier !== 3) throw new Error("engine tier " + ace.engineTier);
+
+const step = upgradeStats({ engine: 1, agility: 1, armor: 1, guns: 1, magnet: 1 });
+if (step.speedMul !== 1.1 || step.turnMul !== 1.1 || step.hpMul !== 1.1 || step.dmgMul !== 1.1) {
+  throw new Error("upgrade step is not 10%");
+}
+if (step.fireMul !== 0.9 || step.magnet !== 68) throw new Error("gun or magnet step");
+const speedFace = upgradeFace("engine", 0);
+if (speedFace.text !== "Speed 460 → 506") throw new Error(speedFace.text);
+
+function screen(phase, shopFrom, action, held) {
+  const next = stepScreen(phase, shopFrom, action, held);
+  if (!next) throw new Error("dead button " + phase + " " + action);
+  return next;
+}
+let view = screen("play", "title", "end");
+if (view.phase !== "debrief") throw new Error("end sortie");
+view = screen(view.phase, view.shopFrom, "hangar");
+if (view.phase !== "shop" || view.shopFrom !== "debrief") throw new Error("hangar from debrief");
+view = screen(view.phase, view.shopFrom, "back");
+if (view.phase !== "debrief") throw new Error("back landed on " + view.phase);
+view = screen(view.phase, view.shopFrom, "fly");
+if (view.phase !== "play" || view.launch !== "sortie") throw new Error("fly again");
+if (stepScreen("shop", "debrief", "fly")) throw new Error("fly again worked inside the shop");
+if (stepScreen("debrief", "debrief", "takeoff")) throw new Error("takeoff stole the debrief");
+
+view = screen("title", "title", "hangar");
+view = screen(view.phase, view.shopFrom, "back");
+if (view.phase !== "title") throw new Error("title hangar back");
+view = screen(view.phase, view.shopFrom, "takeoff");
+if (view.launch !== "sortie") throw new Error("takeoff");
+
+view = screen("dead", "title", "hangar");
+view = screen(view.phase, view.shopFrom, "back");
+if (view.phase !== "dead") throw new Error("death hangar back");
+view = screen(view.phase, view.shopFrom, "respawn");
+if (view.launch !== "respawn" || view.phase !== "play") throw new Error("fly again from the death card");
 
 console.log("smoke ok", {
   titleKills,

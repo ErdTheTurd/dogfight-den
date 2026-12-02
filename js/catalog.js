@@ -381,3 +381,51 @@ export function upgradeStats(ups) {
     magnet: 40 + 28 * magnet,
   };
 }
+
+const CRUISE = 460;
+const TURN_DPS = 3.25 * 180 / Math.PI;
+const HULL = 110;
+const HIT = 10;
+
+function upsAt(id, tier) {
+  const ups = emptyUps();
+  const t = tier < 0 ? 0 : tier > 3 ? 3 : tier;
+  ups[id] = t;
+  return ups;
+}
+
+/** Current stat against the next step. Fill is 0 at step 0 and 1 at step 3. */
+export function upgradeFace(id, tier) {
+  const t = tier < 0 ? 0 : tier > 3 ? 3 : tier | 0;
+  const now = upgradeStats(upsAt(id, t));
+  const nxt = t < 3 ? upgradeStats(upsAt(id, t + 1)) : null;
+  let label = "Stat";
+  let cur = 0;
+  let next = 0;
+  if (id === "engine") {
+    label = "Speed";
+    cur = Math.round(CRUISE * now.speedMul);
+    next = nxt ? Math.round(CRUISE * nxt.speedMul) : 0;
+  } else if (id === "agility") {
+    label = "Turn";
+    cur = Math.round(TURN_DPS * now.turnMul);
+    next = nxt ? Math.round(TURN_DPS * nxt.turnMul) : 0;
+  } else if (id === "armor") {
+    label = "Cloth";
+    cur = Math.round(HULL * now.hpMul);
+    next = nxt ? Math.round(HULL * nxt.hpMul) : 0;
+  } else if (id === "guns") {
+    label = "Hit";
+    cur = Math.round(HIT * now.dmgMul);
+    next = nxt ? Math.round(HIT * nxt.dmgMul) : 0;
+  } else if (id === "magnet") {
+    label = "Reach";
+    cur = Math.round(now.magnet);
+    next = nxt ? Math.round(nxt.magnet) : 0;
+  }
+  return {
+    text: next ? label + " " + cur + " → " + next : label + " " + cur,
+    now: t / 3,
+    next: t < 3 ? (t + 1) / 3 : 1,
+  };
+}

@@ -8,9 +8,10 @@ import { kitById, perkById, skinById, trailById } from "./catalog.js";
 import { Shop } from "./hangar.js";
 import { Input } from "./input.js";
 import { Renderer } from "./render.js";
+import { stepScreen } from "./screens.js";
 import { LocalSession } from "./session.js";
 import { EV_BOOM, EV_HIT, EV_KILL, EV_MISSILE, EV_PICKUP, GameSim } from "./sim.js";
-import { loadHangar, saveHangar } from "./store.js";
+import { loadHangar, openSession, persistSession } from "./store.js";
 import { Hud } from "./ui.js";
 
 const STEP = 1 / 60;
@@ -57,6 +58,9 @@ const app = {
   fpsAcc: 0,
   fpsN: 0,
   debug: false,
+  shopFrom: "title",
+  takingOff: false,
+  qa: false,
 };
 
 function $(id) {
@@ -95,30 +99,40 @@ function rememberBest(score) {
   }
 }
 
-function takeOff() {
-  if (app.phase !== "title" || app.takingOff) return;
+function launchSortie(action) {
+  const next = stepScreen(app.phase, app.shopFrom, action);
+  if (!next || next.launch !== "sortie" || app.takingOff) return;
   app.takingOff = true;
-  app.audio.resume();
-  const name = cleanName($("pilot").value);
-  $("pilot").value = name;
-  storeSet(KEY_NAME, name);
-  app.sim.startSortie(name);
-  app.wasFlash = false;
-  app.aSeq = app.sim.seq;
-  app.renderer.lastSeq = app.sim.seq;
-  setPhase("play");
-  app.takingOff = false;
-  showLoadout();
-  app.audio.takeoff();
-  if (!app.hinted) {
-    app.hinted = true;
-    const pads = document.body.classList.contains("pads");
-    $("hint").hidden = false;
-    $("hint").textContent = pads
-      ? "Drag to steer. Burn kicks you on. Brake tightens the turn."
-      : "Cursor steers. Hold click or space to burn. S brakes.";
-    app.hintUntil = performance.now() + 7000;
+  app.shopFrom = next.shopFrom;
+  setPhase(next.phase);
+  try {
+    applyHangar(app.sim, app.hangar);
+    app.audio.resume();
+    const name = cleanName($("pilot").value);
+    $("pilot").value = name;
+    storeSet(KEY_NAME, name);
+    app.sim.startSortie(name);
+    app.wasFlash = false;
+    app.aSeq = app.sim.seq;
+    app.renderer.lastSeq = app.sim.seq;
+    showLoadout();
+    app.audio.takeoff();
+    if (!app.hinted) {
+      app.hinted = true;
+      const pads = document.body.classList.contains("pads");
+      $("hint").hidden = false;
+      $("hint").textContent = pads
+        ? "Drag to steer. Burn kicks you on. Brake tightens the turn."
+        : "Cursor steers. Hold click or space to burn. S brakes.";
+      app.hintUntil = performance.now() + 7000;
+    }
+  } finally {
+    app.takingOff = false;
   }
+}
+
+function takeOff() {
+  launchSortie("takeoff");
 }
 
 function showLoadout() {
@@ -153,9 +167,11 @@ function dismissHint() {
 }
 
 function respawnNow() {
+  const next = stepScreen(app.phase, app.shopFrom, "respawn");
+  if (!next || app.suppressFly) return;
   const p = app.sim.player;
-  if (app.suppressFly) return;
   if (!p.alive && p.respawn > p.flyAt) return;
+  applyHangar(app.sim, app.hangar);
   if (!p.alive) app.sim.forceRespawn(p);
   if (!p.alive) return;
   app.input.clearHeld();
@@ -164,40 +180,51 @@ function respawnNow() {
   app.renderer.camY = p.y;
   app.respawnAt = app.sim.time;
   showLoadout();
-  if (app.phase === "dead" || app.phase === "pause") setPhase("play");
+  app.shopFrom = next.shopFrom;
+  setPhase(next.phase);
 }
 
 function pause() {
-  if (app.phase !== "play" && app.phase !== "dead") return;
-  app.held = app.phase;
-  setPhase("pause");
+  const next = stepScreen(app.phase, app.shopFrom, "pause");
+  if (!next) return;
+  app.held = next.held;
+  app.shopFrom = next.shopFrom;
+  setPhase(next.phase);
   app.audio.engineAt(0, false, false);
 }
 
 function resume() {
-  if (app.phase !== "pause") return;
+  const next = stepScreen(app.phase, app.shopFrom, "resume", app.held);
+  if (!next) return;
   const back = app.held === "dead" && !app.sim.player.alive ? "dead" : "play";
   app.held = null;
+  app.shopFrom = next.shopFrom;
   setPhase(back);
 }
 
 function endSortie() {
+  const next = stepScreen(app.phase, app.shopFrom, "end");
+  if (!next) return;
   const stats = snapshot();
   rememberBest(stats.score);
   app.hud.showDebrief(stats);
   app.sim.hangar();
   app.held = null;
-  setPhase("debrief");
+  app.shopFrom = next.shopFrom;
+  setPhase(next.phase);
   app.audio.engineAt(0, false, false);
 }
 
 function flyAgain() {
-  takeOff();
+  launchSortie("fly");
 }
 
 function hangar() {
-  if (app.phase !== "debrief") app.sim.hangar();
-  setPhase("title");
+  const next = stepScreen(app.phase, app.shopFrom, "escape");
+  if (!next || next.phase !== "title") return;
+  app.sim.hangar();
+  app.shopFrom = next.shopFrom;
+  setPhase(next.phase);
 }
 
 function paintPurse() {
@@ -231,55 +258,10 @@ function grantCoins(n) {
   commitHangar();
 }
 
-/**
- * Writes the hangar, leaving a ?qa=coins grant out of the saved purse.
- * Earnings are kept. A spend uses the grant first.
- */
+/** The session purse is app.hangar. QA leaves it in memory and does not write. */
 function commitHangar() {
-  if (app.qa) {
-    app.shop.sync(app.hangar);
-    paintPurse();
-    return;
-  }
-  const session = app.savedCoins + app.bonus;
-  const delta = app.hangar.coins - session;
-  if (delta >= 0) {
-    app.savedCoins += delta;
-  } else {
-    let spend = -delta;
-    const use = spend < app.bonus ? spend : app.bonus;
-    app.bonus -= use;
-    spend -= use;
-    app.savedCoins -= spend;
-  }
-  if (app.savedCoins < 0) app.savedCoins = 0;
-  if (app.savedCoins > 999999) app.savedCoins = 999999;
-  const clean = saveHangar({
-    v: app.hangar.v,
-    coins: app.savedCoins,
-    skins: app.hangar.skins,
-    kits: app.hangar.kits,
-    skin: app.hangar.skin,
-    kit: app.hangar.kit,
-    ups: app.hangar.ups,
-    trails: app.hangar.trails,
-    trail: app.hangar.trail,
-    perks: app.hangar.perks,
-    perk: app.hangar.perk,
-  });
-  app.savedCoins = clean.coins;
-  app.hangar.v = clean.v;
-  app.hangar.skins = clean.skins;
-  app.hangar.kits = clean.kits;
-  app.hangar.skin = clean.skin;
-  app.hangar.kit = clean.kit;
-  app.hangar.ups = clean.ups;
-  app.hangar.trails = clean.trails;
-  app.hangar.trail = clean.trail;
-  app.hangar.perks = clean.perks;
-  app.hangar.perk = clean.perk;
-  app.hangar.coins = app.savedCoins + app.bonus;
-  app.shop.sync(app.hangar);
+  persistSession(app.purse);
+  if (app.shop) app.shop.sync();
   paintPurse();
 }
 
@@ -311,17 +293,22 @@ function pollPurse(steps) {
 }
 
 function openShop() {
-  if (app.phase !== "title" && app.phase !== "dead" && app.phase !== "debrief") return;
-  app.shopFrom = app.phase;
+  const next = stepScreen(app.phase, app.shopFrom, "hangar");
+  if (!next) return;
+  app.shopFrom = next.shopFrom;
+  setPhase(next.phase);
   app.shop.open();
-  setPhase("shop");
   app.audio.engineAt(0, false, false);
 }
 
 function closeShop() {
-  if (app.phase !== "shop") return;
+  const next = stepScreen(app.phase, app.shopFrom, "back");
+  if (!next) return;
+  app.shopFrom = next.shopFrom;
+  setPhase(next.phase);
   app.shop.close();
-  setPhase(app.shopFrom || "title");
+  applyHangar(app.sim, app.hangar);
+  paintPurse();
 }
 
 function toggleMute() {
@@ -396,7 +383,7 @@ function frame(now) {
     pollPurse(steps);
   }
 
-  if (player.joined && sim.started) {
+  if (player.joined && sim.started && !app.takingOff) {
     if (!player.alive && app.phase === "play") {
       const fresh = app.respawnAt != null && app.sim.time - app.respawnAt < 0.45 && player.invuln > 0;
       if (!fresh) {
@@ -453,16 +440,14 @@ function boot() {
   const canvas = $("c");
   const sim = new GameSim();
   app.sim = sim;
-  app.hangar = loadHangar();
-  app.savedCoins = app.hangar.coins;
   app.qa = /(?:\?|&)qa=coins(?:&|$)/.test(location.search);
-  app.bonus = app.qa ? 1000 : 0;
+  app.purse = openSession(loadHangar(), app.qa);
+  app.hangar = app.purse.hangar;
   const qaOn = !app.qa;
   const qaNote = $("qaNote");
   const qaTitle = $("qaNoteTitle");
   if (qaNote) qaNote.hidden = qaOn;
   if (qaTitle) qaTitle.hidden = qaOn;
-  app.hangar.coins = app.savedCoins + app.bonus;
   applyHangar(sim, app.hangar);
   app.session = new LocalSession(sim);
   app.renderer = new Renderer(canvas, sim);
@@ -509,7 +494,6 @@ function boot() {
   $("openShop").addEventListener("click", openShop);
   $("openShopDead").addEventListener("click", openShop);
   $("shopBack").addEventListener("click", closeShop);
-  $("go").addEventListener("click", takeOff);
   $("titleForm").addEventListener("submit", (e) => {
     e.preventDefault();
     takeOff();
@@ -537,6 +521,10 @@ function boot() {
       else if (app.phase === "play" || app.phase === "dead") pause();
       else if (app.phase === "pause") resume();
       else if (app.phase === "debrief") hangar();
+    } else if ((e.code === "Enter" || e.code === "Space") && app.phase === "debrief") {
+      if (e.repeat) return;
+      e.preventDefault();
+      flyAgain();
     } else if (e.code === "KeyM") {
       toggleMute();
     } else     if (e.code === "Enter" && app.phase === "title") {
