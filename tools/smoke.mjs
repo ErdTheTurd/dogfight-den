@@ -101,14 +101,16 @@ const rim = new GameSim(7);
 rim.startSortie("Rim");
 const flyer = rim.player;
 holdOthers(rim, flyer);
-flyer.x = flyer.px = WARN_R + 180;
-flyer.y = flyer.py = 30;
-flyer.heading = 0.2;
+flyer.x = flyer.px = WARN_R + 160;
+flyer.y = flyer.py = 20;
+flyer.heading = 0.15;
 flyer.angVel = 0;
 flyer.outside = true;
 flyer.rimCue = 1;
+const speedBefore = flyer.speed;
+let slow = speedBefore;
 let backIn = -1;
-for (let i = 0; i < 180; i++) {
+for (let i = 0; i < 120; i++) {
   rim.step(1 / 60, {
     pointer: "mouse",
     usePointer: true,
@@ -119,12 +121,14 @@ for (let i = 0; i < 180; i++) {
     burn: false,
     brake: false,
   });
+  if (flyer.speed < slow) slow = flyer.speed;
   if (Math.hypot(flyer.x, flyer.y) <= WARN_R && !flyer.outside && flyer.rimCue === 0) {
     backIn = (i + 1) / 60;
     break;
   }
 }
-if (backIn < 0 || backIn > 3) throw new Error("rim return took " + backIn);
+if (backIn < 0 || backIn > 2) throw new Error("rim return took " + backIn);
+if (slow < speedBefore - 1) throw new Error("rim stole speed " + slow + " from " + speedBefore);
 
 flyer.x = flyer.px = WARN_R + 120;
 flyer.y = flyer.py = 0;
@@ -178,6 +182,9 @@ for (let i = 0; i < 100; i++) {
 }
 if (half < 0 || half > 1.25) throw new Error("mouse half turn took " + half);
 
+flyer.x = flyer.px = -500;
+flyer.y = flyer.py = 0;
+flyer.heading = 0;
 flyer.angVel = 3.2;
 flyer.bank = 1;
 for (let i = 0; i < 12; i++) {
@@ -185,21 +192,22 @@ for (let i = 0; i < 12; i++) {
     pointer: "none",
     usePointer: false,
     mouseActive: false,
-    aimX: flyer.x + Math.cos(flyer.heading) * 30,
-    aimY: flyer.y + Math.sin(flyer.heading) * 30,
+    aimX: flyer.x + 30,
+    aimY: flyer.y,
     turn: 0,
     burn: false,
     brake: false,
   });
 }
+if (Math.abs(flyer.angVel) > 0.02) throw new Error("idle did not settle " + flyer.angVel);
 const settled = flyer.heading;
 for (let i = 0; i < 180; i++) {
   rim.step(1 / 60, {
     pointer: "none",
     usePointer: false,
     mouseActive: false,
-    aimX: flyer.x,
-    aimY: flyer.y,
+    aimX: flyer.x + Math.cos(flyer.heading) * 40,
+    aimY: flyer.y + Math.sin(flyer.heading) * 8,
     turn: 0,
     burn: false,
     brake: false,
@@ -218,6 +226,42 @@ if (spawnR > WARN_R * 0.7) throw new Error("player spawned near the rim " + spaw
 if (you.invuln < 4) throw new Error("spawn grace is " + you.invuln);
 born.step(1 / 60, null);
 if (born.diff > 0.22) throw new Error("opening difficulty " + born.diff);
+
+const fight = new GameSim(21);
+fight.startSortie("Ace");
+const shooter = fight.player;
+const mark = fight.planes[1];
+holdOthers(fight, shooter);
+mark.alive = true;
+mark.joined = true;
+mark.respawn = 999;
+mark.hp = 40;
+mark.invuln = 0;
+shooter.x = shooter.px = 0;
+shooter.y = shooter.py = 0;
+shooter.heading = 0;
+shooter.angVel = 0;
+shooter.invuln = 0;
+shooter.hp = 110;
+shooter.fireCd = 0;
+for (let i = 0; i < 240 && mark.alive; i++) {
+  mark.x = mark.px = 420;
+  mark.y = mark.py = 36;
+  mark.invuln = 0;
+  mark.ramCd = 5;
+  shooter.ramCd = 5;
+  fight.step(1 / 60, {
+    pointer: "mouse",
+    usePointer: true,
+    mouseActive: true,
+    aimX: mark.x,
+    aimY: mark.y,
+    turn: 0,
+    burn: false,
+    brake: false,
+  });
+}
+if (mark.alive || shooter.kills < 1) throw new Error("aim-at-bot produced no kill");
 
 console.log("smoke ok", {
   titleKills,

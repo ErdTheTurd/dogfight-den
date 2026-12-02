@@ -31,7 +31,7 @@ export const EV_BOOM = 4;
 export const EV_POP = 5;
 export const EV_MISSILE = 6;
 
-const BASE_SPEED = 300;
+const BASE_SPEED = 460;
 const MAX_AV = 3.25;
 const AV_ACCEL = 13.5;
 
@@ -321,9 +321,10 @@ export class GameSim {
     }
     this.player.joined = true;
     this.player.name = name || "Redtail";
-    for (let i = 0; i < this.planes.length; i++) {
-      if (this.planes[i].joined) this.spawnPlane(this.planes[i], this.planes[i].isPlayer ? 4.2 : 1.15);
+    for (let i = 1; i < this.planes.length; i++) {
+      if (this.planes[i].joined) this.spawnPlane(this.planes[i], 1.15);
     }
+    if (this.player.joined) this.spawnPlane(this.player, 4.2);
     for (let i = 0; i < this.feed.length; i++) this.feed[i].t = 0;
     for (let i = 0; i < this.crates.length; i++) this.crates[i].active = false;
     this.crateT = 0.4;
@@ -344,15 +345,40 @@ export class GameSim {
   spawnPlane(p, invuln) {
     let x = 0;
     let y = 0;
-    // Players start at least 30% of the playable radius in from the rim.
-    const playerCap = WARN_R * 0.68;
+    let aimed = false;
+    let aimX = 0;
+    let aimY = 0;
+    if (p.isPlayer) {
+      const ps = this.planes;
+      for (let i = 0; i < ps.length; i++) {
+        const o = ps[i];
+        if (o === p || !o.alive || !o.joined) continue;
+        aimX = o.x;
+        aimY = o.y;
+        aimed = true;
+        break;
+      }
+    }
+    const playerCap = WARN_R * 0.69;
     for (let k = 0; k < 16; k++) {
       const ang = this.rng() * Math.PI * 2;
-      const rad = p.isPlayer
-        ? 90 + this.rng() * (playerCap - 90)
-        : 70 + this.rng() * (ARENA_R * 0.36);
-      x = Math.cos(ang) * rad;
-      y = Math.sin(ang) * rad;
+      let rad;
+      if (p.isPlayer && aimed) {
+        const dist = 380 + this.rng() * 120;
+        x = aimX + Math.cos(ang) * dist;
+        y = aimY + Math.sin(ang) * dist;
+      } else {
+        rad = p.isPlayer ? 120 + this.rng() * (playerCap * 0.55) : 70 + this.rng() * (ARENA_R * 0.36);
+        x = Math.cos(ang) * rad;
+        y = Math.sin(ang) * rad;
+      }
+      if (p.isPlayer) {
+        const r = Math.hypot(x, y);
+        if (r > playerCap) {
+          x *= playerCap / r;
+          y *= playerCap / r;
+        }
+      }
       let ok = true;
       for (let i = 0; i < this.planes.length; i++) {
         const o = this.planes[i];
@@ -366,12 +392,47 @@ export class GameSim {
       }
       if (ok) break;
     }
+    if (p.isPlayer) {
+      const ps = this.planes;
+      for (let guard = 0; guard < 5; guard++) {
+        let nearest = null;
+        let nd = 300;
+        for (let i = 0; i < ps.length; i++) {
+          const o = ps[i];
+          if (o === p || !o.alive) continue;
+          const d = Math.hypot(x - o.x, y - o.y);
+          if (d < nd) {
+            nd = d;
+            nearest = o;
+          }
+        }
+        if (!nearest) break;
+        const d = nd < 1 ? 1 : nd;
+        let px = nearest.x + ((x - nearest.x) / d) * 360;
+        let py = nearest.y + ((y - nearest.y) / d) * 360;
+        const r = Math.hypot(px, py);
+        if (r > playerCap) {
+          const il = Math.hypot(nearest.x, nearest.y) || 1;
+          px = nearest.x - (nearest.x / il) * 360;
+          py = nearest.y - (nearest.y / il) * 360;
+          const r2 = Math.hypot(px, py);
+          if (r2 > playerCap) {
+            px *= playerCap / r2;
+            py *= playerCap / r2;
+          }
+        }
+        x = px;
+        y = py;
+      }
+    }
     p.x = p.px = x;
     p.y = p.py = y;
     const out = Math.hypot(x, y);
-    let heading = Math.atan2(-y, -x);
-    if (!p.isPlayer && out <= 240) heading = this.rng() * Math.PI * 2;
-    else heading += (this.rng() - 0.5) * (p.isPlayer ? 0.4 : 1.1);
+    let heading;
+    if (p.isPlayer && aimed) heading = Math.atan2(aimY - y, aimX - x);
+    else if (!p.isPlayer && out <= 240) heading = this.rng() * Math.PI * 2;
+    else heading = Math.atan2(-y, -x);
+    heading += (this.rng() - 0.5) * (p.isPlayer ? 0.25 : 1.1);
     p.heading = p.pHeading = heading;
     p.angVel = 0;
     p.bank = 0;
@@ -718,7 +779,7 @@ export class GameSim {
 
       const over = p.overT > 0;
       const kit = p.isPlayer ? this.kit : null;
-      const maxAV = MAX_AV * p.turnMul * (kit ? kit.turnMul : 1) * (over ? 1.1 : 1) * (brake ? 1.62 * (kit ? kit.brakeMul : 1) : 1);
+      const maxAV = MAX_AV * p.turnMul * (kit ? kit.turnMul : 1) * (over ? 1.1 : 1) * (brake ? 1.75 * (kit ? kit.brakeMul : 1) : 1);
       const idleStick = steer > -0.04 && steer < 0.04;
       if (idleStick) {
         const settle = 28 * dt;
@@ -753,10 +814,9 @@ export class GameSim {
       }
 
       let spd = BASE_SPEED * p.speedMul;
-      if (over) spd *= 1.3;
-      if (p.burning) spd *= 1.22;
-      if (brake) spd *= 0.52;
-      spd *= 1 - Math.abs(p.bank) * 0.1;
+      if (over) spd *= 1.28;
+      if (p.burning) spd *= 1.52;
+      if (brake) spd *= 0.38;
       p.speed = spd;
       p.x += Math.cos(p.heading) * spd * dt;
       p.y += Math.sin(p.heading) * spd * dt;
@@ -791,36 +851,34 @@ export class GameSim {
   }
 
   _bounds(p, dt) {
-    const d = Math.hypot(p.x, p.y);
+    let d = Math.hypot(p.x, p.y);
     p.edge = 0;
     p.outside = false;
     if (p.isPlayer) p.rimCue = 0;
-    if (d <= WARN_R || d < 1) return;
-    const nx = p.x / d;
-    const ny = p.y / d;
-    let t = (d - WARN_R) / (ARENA_R - WARN_R);
-    if (t > 1) t = 1;
-    p.edge = t;
-    p.outside = true;
-    if (p.isPlayer) p.rimCue = 1;
-    const outward = nx * Math.cos(p.heading) + ny * Math.sin(p.heading);
-    let pull = 90 + 140 * t;
-    if (outward > 0.15) pull += 80;
-    p.x -= nx * pull * dt;
-    p.y -= ny * pull * dt;
-    if (outward > 0) {
-      const shave = outward * p.speed * 0.5 * dt;
-      p.x -= nx * shave;
-      p.y -= ny * shave;
+    if (d > WARN_R && d >= 1) {
+      const inward = Math.atan2(-p.y, -p.x);
+      const err = angDiff(inward, p.heading);
+      let t = (d - WARN_R) / (ARENA_R - WARN_R);
+      if (t > 1) t = 1;
+      p.edge = t;
+      p.outside = true;
+      if (p.isPlayer) p.rimCue = 1;
+      const step = (2.2 + 1.8 * t) * dt;
+      if (err > step) p.heading += step;
+      else if (err < -step) p.heading -= step;
+      else p.heading += err;
+      if (p.heading > Math.PI) p.heading -= Math.PI * 2;
+      else if (p.heading < -Math.PI) p.heading += Math.PI * 2;
     }
-    const d2 = Math.hypot(p.x, p.y);
-    const limit = ARENA_R - 10;
-    if (d2 > limit) {
-      const s = limit / d2;
+    const limit = ARENA_R - 16;
+    d = Math.hypot(p.x, p.y);
+    if (d > limit) {
+      const s = limit / d;
       p.x *= s;
       p.y *= s;
+      d = limit;
     }
-    if (Math.hypot(p.x, p.y) <= WARN_R) {
+    if (d <= WARN_R) {
       p.edge = 0;
       p.outside = false;
       if (p.isPlayer) p.rimCue = 0;
@@ -871,7 +929,7 @@ export class GameSim {
       this._arm(p, over ? 0.3 : 0.38);
     } else {
       const nose = this._aimAssist(p, p.heading);
-      this._shoot(p, nose, 760, 10, 0.82, 4.2, GUN.NONE);
+      this._shoot(p, nose, p.isPlayer ? 1040 : 760, 10, p.isPlayer ? 0.62 : 0.82, 4.2, GUN.NONE);
       this._arm(p, over ? 0.095 : 0.13);
     }
     p.flash = 0.05;
@@ -886,7 +944,7 @@ export class GameSim {
     if (!p.isPlayer) return ang;
     let best = 0;
     let found = false;
-    let bestAbs = 0.2;
+    let bestAbs = 0.38;
     const ps = this.planes;
     for (let i = 0; i < ps.length; i++) {
       const o = ps[i];
@@ -894,7 +952,7 @@ export class GameSim {
       const dx = o.x - p.x;
       const dy = o.y - p.y;
       const d2 = dx * dx + dy * dy;
-      if (d2 > 500 * 500 || d2 < 36 * 36) continue;
+      if (d2 > 680 * 680 || d2 < 36 * 36) continue;
       const err = angDiff(Math.atan2(dy, dx), ang);
       const a = err < 0 ? -err : err;
       if (a < bestAbs) {
@@ -904,7 +962,7 @@ export class GameSim {
       }
     }
     if (!found) return ang;
-    return ang + best * 0.62;
+    return ang + best * 0.78;
   }
 
   _shoot(p, ang, speed, dmg, life, r, kind) {
@@ -1016,6 +1074,37 @@ export class GameSim {
     if (p.trailN < TRAIL) p.trailN += 1;
   }
 
+  _magnet(b, dt) {
+    let bestX = 0;
+    let bestY = 0;
+    let bestD = 280 * 280;
+    let found = false;
+    const ps = this.planes;
+    const ang = Math.atan2(b.vy, b.vx);
+    for (let i = 0; i < ps.length; i++) {
+      const o = ps[i];
+      if (!o.alive || o.id === b.owner || o.invuln > 0) continue;
+      const dx = o.x - b.x;
+      const dy = o.y - b.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > bestD || d2 < 16) continue;
+      const err = angDiff(Math.atan2(dy, dx), ang);
+      const a = err < 0 ? -err : err;
+      if (a > 0.42) continue;
+      bestD = d2;
+      bestX = dx;
+      bestY = dy;
+      found = true;
+    }
+    if (!found) return;
+    const turn = angDiff(Math.atan2(bestY, bestX), ang);
+    const step = turn > 2.4 * dt ? 2.4 * dt : turn < -2.4 * dt ? -2.4 * dt : turn;
+    const sp = Math.hypot(b.vx, b.vy);
+    const next = ang + step;
+    b.vx = Math.cos(next) * sp;
+    b.vy = Math.sin(next) * sp;
+  }
+
   _bullets(dt) {
     const bag = this.bullets;
     const far = (ARENA_R + 360) * (ARENA_R + 360);
@@ -1023,6 +1112,7 @@ export class GameSim {
       const b = bag.arr[i];
       b.px = b.x;
       b.py = b.y;
+      if (b.owner === this.player.id && b.kind !== GUN.FLAK) this._magnet(b, dt);
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.life -= dt;
@@ -1039,7 +1129,7 @@ export class GameSim {
         if (!p.alive || p.id === b.owner || p.invuln > 0) continue;
         const dx = p.x - b.x;
         const dy = p.y - b.y;
-        const grace = b.owner === this.player.id && b.kind !== GUN.FLAK ? 6 : 0;
+        const grace = b.owner === this.player.id && b.kind !== GUN.FLAK ? 16 : 0;
         const rr = p.radius + b.r + grace;
         if (dx * dx + dy * dy < rr * rr) {
           this.hurt(p, b.dmg, b.owner, b.x, b.y, "gun", true);

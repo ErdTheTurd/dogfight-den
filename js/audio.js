@@ -14,6 +14,7 @@ export class AudioBus {
     this.muted = false;
     this.lastBoom = 0;
     this.lastGun = 0;
+    this.lastTag = 0;
     this.started = false;
   }
 
@@ -88,7 +89,7 @@ export class AudioBus {
     if (!this.ctx || this.muted) return;
     const t = this.ctx.currentTime;
     const norm = speed / 300;
-    const f = alive ? 46 + norm * 26 + (burning ? 18 : 0) : 40;
+    const f = alive ? 46 + norm * 26 + (burning ? 34 : 0) : 40;
     this.engine.frequency.setTargetAtTime(f, t, 0.08);
     this.filter.frequency.setTargetAtTime(alive ? 180 + norm * 140 + (burning ? 80 : 0) : 80, t, 0.08);
     const g = alive ? 0.045 + (burning ? 0.02 : 0) : 0;
@@ -102,6 +103,14 @@ export class AudioBus {
     this.lastGun = t;
     this.noiseBurst(t, quiet ? 680 : 1100, 0.7, 0.055, quiet ? 0.05 : 0.14, "bandpass");
     this.tone(t, quiet ? 180 : 240, 90, 0.04, "square", quiet ? 0.02 : 0.04);
+  }
+
+  tag() {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    if (t - this.lastTag < 0.05) return;
+    this.lastTag = t;
+    this.tone(t, 920, 540, 0.045, "square", 0.04);
   }
 
   hit() {

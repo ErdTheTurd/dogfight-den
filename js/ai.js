@@ -126,9 +126,9 @@ function think(sim, p, diff) {
   const shot = p.gunMod === GUN.LASER ? 980 : p.gunMod === GUN.FLAK ? 380 : 860;
   let aim = interceptHeading(p.x, p.y, target.x, target.y, tvx, tvy, shot);
   if (p.aimT <= 0) {
-    const spread = (0.18 * (1 - diff) + 0.012) * (1.15 - per.lead * 0.35);
+    const spread = (0.22 * (1 - diff) + 0.015) * (1.15 - per.lead * 0.35);
     p.aimErr = (sim.rng() * 2 - 1) * spread;
-    p.aimT = 0.28 + sim.rng() * 0.22;
+    p.aimT = 0.3 + (1 - diff) * 0.22 + sim.rng() * 0.16;
   }
   aim += p.aimErr;
 
@@ -174,7 +174,10 @@ function pickTarget(sim, p, diff) {
     if (o.hidden && d2 > 250 * 250) continue;
     let s = d2;
     if (p.persona.chase > 0.9) s -= o.score * 50;
-    if (o.isPlayer) s *= 0.9 - 0.28 * diff;
+    if (o.isPlayer) {
+      const bias = 0.62 - 0.12 * diff;
+      s = s < 0 ? s / bias : s * bias;
+    }
     if (s < bestS) {
       bestS = s;
       best = o;
