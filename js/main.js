@@ -1,0 +1,343 @@
+/**
+ * Boot, phases, and the frame loop.
+ * Simulation advances only through LocalSession.
+ */
+
+import { AudioBus } from "./audio.js";
+import { Input } from "./input.js";
+import { Renderer } from "./render.js";
+import { LocalSession } from "./session.js";
+import { EV_BOOM, EV_HIT, EV_KILL, EV_MISSILE, EV_PICKUP, GameSim } from "./sim.js";
+import { Hud } from "./ui.js";
+
+const STEP = 1 / 60;
+const KEY_NAME = "dogfight-den-pilot";
+const KEY_BEST = "dogfight-den-best";
+const KEY_MUTE = "dogfight-den-mute";
+
+function cleanName(s) {
+  const t = String(s || "").replace(/[^A-Za-z0-9 '\-]/g, "").trim().slice(0, 14);
+  return t || "Redtail";
+}
+
+function storeGet(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch (err) {
+    return null;
+  }
+}
+
+function storeSet(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch (err) {
+    /* private mode and locked storage can refuse; the sortie still runs */
+  }
+}
+
+function loadBest() {
+  const n = Number(storeGet(KEY_BEST));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+const app = {
+  phase: "title",
+  held: null,
+  best: 0,
+  aSeq: 0,
+  wasFlash: false,
+  hintUntil: 0,
+  acc: 0,
+  last: 0,
+  hidden: false,
+  fpsAcc: 0,
+  fpsN: 0,
+  debug: false,
+};
+
+function $(id) {
+  return document.getElementById(id);
+}
+
+function setPhase(next) {
+  app.phase = next;
+  document.body.dataset.phase = next;
+  $("title").hidden = next !== "title";
+  $("dead").hidden = next !== "dead";
+  $("pause").hidden = next !== "pause";
+  $("debrief").hidden = next !== "debrief";
+  $("hud").hidden = next === "title" || next === "debrief";
+  $("pauseBtn").hidden = next !== "play" && next !== "dead";
+  $("hint").hidden = next !== "play";
+}
+
+function snapshot() {
+  const p = app.sim.player;
+  return {
+    score: p.score,
+    kills: p.kills,
+    deaths: p.deaths,
+    bestStreak: p.bestStreak,
+    time: app.sim.combatTime,
+  };
+}
+
+function rememberBest(score) {
+  if (score > app.best) {
+    app.best = score;
+    storeSet(KEY_BEST, String(app.best));
+    app.hud.setBest(app.best);
+  }
+}
+
+function takeOff() {
+  app.audio.resume();
+  const name = cleanName($("pilot").value);
+  $("pilot").value = name;
+  storeSet(KEY_NAME, name);
+  app.sim.startSortie(name);
+  app.wasFlash = false;
+  app.aSeq = app.sim.seq;
+  app.renderer.lastSeq = app.sim.seq;
+  setPhase("play");
+  app.audio.takeoff();
+  if (!app.hinted) {
+    app.hinted = true;
+    const pads = document.body.classList.contains("pads");
+    $("hint").hidden = false;
+    $("hint").textContent = pads
+      ? "Drag to steer. Burn kicks you on. Brake tightens the turn."
+      : "Cursor steers. Hold click or space to burn. S brakes.";
+    app.hintUntil = performance.now() + 7000;
+  }
+}
+
+function respawnNow() {
+  const p = app.sim.player;
+  if (!p.alive) app.sim.forceRespawn(p);
+  if (app.phase === "dead" || app.phase === "pause") setPhase("play");
+}
+
+function pause() {
+  if (app.phase !== "play" && app.phase !== "dead") return;
+  app.held = app.phase;
+  setPhase("pause");
+  app.audio.engineAt(0, false, false);
+}
+
+function resume() {
+  if (app.phase !== "pause") return;
+  const back = app.held === "dead" && !app.sim.player.alive ? "dead" : "play";
+  app.held = null;
+  setPhase(back);
+}
+
+function endSortie() {
+  const stats = snapshot();
+  rememberBest(stats.score);
+  app.hud.showDebrief(stats);
+  app.sim.hangar();
+  app.held = null;
+  setPhase("debrief");
+  app.audio.engineAt(0, false, false);
+}
+
+function flyAgain() {
+  takeOff();
+}
+
+function hangar() {
+  if (app.phase !== "debrief") app.sim.hangar();
+  setPhase("title");
+}
+
+function toggleMute() {
+  app.audio.resume();
+  const muted = !app.audio.muted;
+  app.audio.setMuted(muted);
+  storeSet(KEY_MUTE, muted ? "1" : "0");
+  $("muteBtn").textContent = muted ? "Muted" : "Sound";
+  $("muteBtn").setAttribute("aria-pressed", muted ? "true" : "false");
+}
+
+function nearCam(x, y) {
+  const dx = x - app.renderer.camX;
+  const dy = y - app.renderer.camY;
+  return dx * dx + dy * dy < 780 * 780;
+}
+
+function pollAudio() {
+  const sim = app.sim;
+  const ev = sim.ev;
+  const player = sim.player;
+  for (let i = 0; i < ev.length; i++) {
+    const e = ev[i];
+    if (e.seq <= app.aSeq || e.seq > sim.seq) continue;
+    if (e.type === EV_KILL && player && e.a === player.id) app.audio.death();
+    else if (e.type === EV_KILL && nearCam(e.x, e.y)) app.audio.boom(true);
+    else if (e.type === EV_BOOM && nearCam(e.x, e.y)) app.audio.boom(e.a > 50);
+    else if (e.type === EV_PICKUP && player && e.a === player.id) app.audio.pickup();
+    else if (e.type === EV_HIT && player && e.a === player.id && e.c > 4) app.audio.hit();
+    else if (e.type === EV_MISSILE && player && e.a === player.id) app.audio.missile();
+  }
+  app.aSeq = sim.seq;
+  const flashing = player.alive && player.flash > 0.04;
+  if (flashing && !app.wasFlash) app.audio.gun(false);
+  app.wasFlash = flashing;
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (app.hidden) return;
+  if (!app.last) app.last = now;
+  let dt = (now - app.last) / 1000;
+  app.last = now;
+  if (dt < 0) dt = 0;
+  if (dt > 0.05) dt = 0.05;
+
+  const sim = app.sim;
+  const player = sim.player;
+  if (app.phase === "play" && player.joined && !player.alive) setPhase("dead");
+  else if (app.phase === "dead" && player.alive) setPhase("play");
+
+  let input = null;
+  if (app.phase === "play" && player.alive) {
+    const r = app.renderer;
+    input = app.input.sample(
+      r.camX - r.shakeX / r.zoom,
+      r.camY - r.shakeY / r.zoom,
+      r.zoom,
+      r.w,
+      r.h
+    );
+  }
+
+  if (app.phase !== "pause") {
+    app.acc += dt;
+    let steps = 0;
+    while (app.acc >= STEP && steps < 5) {
+      app.session.step(STEP, input);
+      app.acc -= STEP;
+      steps++;
+    }
+  }
+
+  const alpha = app.phase === "pause" ? 1 : app.acc / STEP;
+  app.renderer.showReticle = app.phase === "play" && app.input.kind === "mouse" && app.input.mouseInside;
+  app.renderer.retX = app.input.sx;
+  app.renderer.retY = app.input.sy;
+  app.renderer.drain();
+  app.renderer.draw(alpha, dt);
+  pollAudio();
+
+  if (player.joined && sim.started && app.phase !== "title") {
+    app.audio.engineAt(player.speed, player.burning, player.alive && app.phase !== "pause");
+    rememberBest(player.score);
+  } else {
+    app.audio.engineAt(0, false, false);
+  }
+
+  app.hud.sync(sim, dt, app.phase);
+
+  if (app.phase === "play" && app.hintUntil && now > app.hintUntil) {
+    $("hint").hidden = true;
+    app.hintUntil = 0;
+  }
+
+  const vig = $("vignette");
+  const hurt = player.alive && player.hp < 36 && app.phase === "play";
+  if (vig.classList.contains("hurt") !== hurt) vig.classList.toggle("hurt", hurt);
+
+  if (app.debug) {
+    app.fpsAcc += dt;
+    app.fpsN += 1;
+    if (app.fpsAcc >= 0.5) {
+      app.hud.setFps(String(Math.round(app.fpsN / app.fpsAcc)));
+      app.fpsAcc = 0;
+      app.fpsN = 0;
+    }
+  }
+}
+
+function boot() {
+  const canvas = $("c");
+  const sim = new GameSim();
+  app.sim = sim;
+  app.session = new LocalSession(sim);
+  app.renderer = new Renderer(canvas, sim);
+  app.input = new Input(canvas, $("burn"), $("brake"));
+  app.audio = new AudioBus();
+  app.hud = new Hud(document);
+  app.best = loadBest();
+  app.hud.setBest(app.best);
+  app.debug = /(?:\?|&)debug\b/.test(location.search);
+  if (app.debug) $("fps").hidden = false;
+
+  const saved = storeGet(KEY_NAME);
+  if (saved) $("pilot").value = cleanName(saved);
+  if (storeGet(KEY_MUTE) === "1") {
+    app.audio.setMuted(true);
+    $("muteBtn").textContent = "Muted";
+    $("muteBtn").setAttribute("aria-pressed", "true");
+  }
+
+  const pads = window.matchMedia("(pointer: coarse), (max-width: 900px)");
+  const applyPads = () => document.body.classList.toggle("pads", pads.matches);
+  applyPads();
+  pads.addEventListener("change", applyPads);
+
+  $("go").addEventListener("click", takeOff);
+  $("titleForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    takeOff();
+  });
+  $("again").addEventListener("click", respawnNow);
+  $("endFromDead").addEventListener("click", endSortie);
+  $("resume").addEventListener("click", resume);
+  $("endFromPause").addEventListener("click", endSortie);
+  $("fly").addEventListener("click", flyAgain);
+  $("toHangar").addEventListener("click", hangar);
+  $("pauseBtn").addEventListener("click", () => {
+    app.audio.resume();
+    if (app.phase === "pause") resume();
+    else pause();
+  });
+  $("muteBtn").addEventListener("click", toggleMute);
+
+  window.addEventListener("keydown", (e) => {
+    if (e.target && e.target.matches && e.target.matches("input, textarea")) {
+      return;
+    }
+    app.audio.resume();
+    if (e.code === "Escape") {
+      if (app.phase === "play" || app.phase === "dead") pause();
+      else if (app.phase === "pause") resume();
+      else if (app.phase === "debrief") hangar();
+    } else if (e.code === "KeyM") {
+      toggleMute();
+    } else     if (e.code === "Enter" && app.phase === "title") {
+      e.preventDefault();
+      takeOff();
+    } else if (e.code === "Enter" && app.phase === "dead") {
+      respawnNow();
+    } else if (e.code === "KeyP") {
+      if (app.phase === "pause") resume();
+      else pause();
+    }
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    app.hidden = document.hidden;
+    app.last = 0;
+  });
+
+  window.addEventListener("resize", () => app.renderer.resize());
+  window.addEventListener("pointerdown", () => app.audio.resume(), { once: false });
+
+  setPhase("title");
+  app.last = 0;
+  requestAnimationFrame(frame);
+}
+
+boot();

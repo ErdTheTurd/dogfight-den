@@ -1,0 +1,715 @@
+/**
+ * Draws a GameSim. Does not mutate gameplay state.
+ * Particles live here; they are presentation, not authority.
+ */
+
+import { ARENA_R, CRATE_COLOR, PLANE_HP, TRAIL, WARN_R } from "./content.js";
+import {
+  INK,
+  OUTER,
+  PAPER,
+  makePaperTile,
+  paintCloud,
+  paintCrate,
+  paintField,
+  paintInkPlane,
+  paintMine,
+  paintReticle,
+  paintScrap,
+  paintShield,
+  paintSplatter,
+  pathDisc,
+} from "./ink.js";
+import { lerp, lerpAng, TAU } from "./math.js";
+import { EV_BOOM, EV_HIT, EV_KILL, EV_MISSILE, EV_PICKUP, EV_POP } from "./sim.js";
+
+const PARTS = 380;
+
+const PLUS = [];
+for (let s = 0; s <= 8; s++) PLUS.push("+" + (100 + 25 * s));
+
+function makePart() {
+  return {
+    on: false,
+    x: 0, y: 0, vx: 0, vy: 0,
+    life: 0, max: 1, size: 2, rot: 0, vr: 0,
+    kind: 0, color: INK,
+  };
+}
+
+export class Renderer {
+  constructor(canvas, sim) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext("2d", { alpha: false });
+    this.sim = sim;
+    this.w = 1;
+    this.h = 1;
+    this.dpr = 1;
+    this.zoom = 1;
+    this.camX = 0;
+    this.camY = 0;
+    this.shakeX = 0;
+    this.shakeY = 0;
+    this.lastSeq = 0;
+    this.pCursor = 0;
+    this.parts = new Array(PARTS);
+    for (let i = 0; i < PARTS; i++) this.parts[i] = makePart();
+    this.order = new Array(sim.planes.length);
+    this.offI = [0, 0, 0, 0];
+    this.offD = [0, 0, 0, 0];
+    this.paper = makePaperTile();
+    this.showReticle = false;
+    this.retX = 0;
+    this.retY = 0;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    this.reduced = mq.matches;
+    mq.addEventListener("change", () => {
+      this.reduced = mq.matches;
+    });
+    this.resize();
+  }
+
+  resize() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = this.canvas.clientWidth | 0;
+    const h = this.canvas.clientHeight | 0;
+    if (w < 1 || h < 1) return;
+    this.w = w;
+    this.h = h;
+    this.dpr = dpr;
+    const pw = Math.round(w * dpr);
+    const ph = Math.round(h * dpr);
+    if (this.canvas.width !== pw || this.canvas.height !== ph) {
+      this.canvas.width = pw;
+      this.canvas.height = ph;
+    }
+    const fit = Math.min(w, h) / 700;
+    this.zoom = fit < 0.7 ? 0.7 : fit > 1.12 ? 1.12 : fit;
+  }
+
+  acquire() {
+    const ps = this.parts;
+    const n = ps.length;
+    let i = this.pCursor;
+    for (let k = 0; k < n; k++) {
+      if (!ps[i].on) {
+        this.pCursor = (i + 1) % n;
+        ps[i].on = true;
+        return ps[i];
+      }
+      i++;
+      if (i === n) i = 0;
+    }
+    return null;
+  }
+
+  addShake(amount) {
+    if (this.reduced || amount <= 0) return;
+    this.shakeX += (Math.random() - 0.5) * 18 * amount;
+    this.shakeY += (Math.random() - 0.5) * 14 * amount;
+  }
+
+  drain() {
+    const ev = this.sim.ev;
+    const seq = this.sim.seq;
+    const last = this.lastSeq;
+    if (seq === last) return;
+    for (let i = 0; i < ev.length; i++) {
+      const e = ev[i];
+      if (e.seq > last && e.seq <= seq) this.onEvent(e);
+    }
+    this.lastSeq = seq;
+  }
+
+  onEvent(e) {
+    const player = this.sim.player;
+    if (e.type === EV_HIT) {
+      this.sparks(e.x, e.y, e.c > 4 ? 7 : 3);
+      if (player && e.a === player.id && e.c > 4) this.addShake(0.32);
+    } else if (e.type === EV_KILL) {
+      const plane = this.sim.planeById(e.a);
+      this.boom(e.x, e.y, plane ? plane.color : INK, true);
+      if (e.c > 0) this.floater(e.x, e.y - 16, e.c);
+      if (player && e.a === player.id) this.addShake(1);
+    } else if (e.type === EV_BOOM) {
+      const col = e.c === 2 ? "#6b4428" : "#9d2f2f";
+      this.boom(e.x, e.y, col, e.a > 40);
+      if (player && player.alive) {
+        const dx = player.x - e.x;
+        const dy = player.y - e.y;
+        if (dx * dx + dy * dy < 220 * 220) this.addShake(0.22);
+      }
+    } else if (e.type === EV_POP) {
+      this.sparks(e.x, e.y, 4);
+    } else if (e.type === EV_PICKUP) {
+      this.burst(e.x, e.y, CRATE_COLOR[e.b] || INK);
+    } else if (e.type === EV_MISSILE) {
+      this.sparks(e.x, e.y, 2);
+    }
+  }
+
+  sparks(x, y, n) {
+    if (this.reduced) n = n > 2 ? 2 : n;
+    for (let i = 0; i < n; i++) {
+      const q = this.acquire();
+      if (!q) return;
+      const a = Math.random() * TAU;
+      const sp = 70 + Math.random() * 170;
+      q.kind = 1;
+      q.x = x;
+      q.y = y;
+      q.vx = Math.cos(a) * sp;
+      q.vy = Math.sin(a) * sp;
+      q.life = q.max = 0.1 + Math.random() * 0.14;
+      q.size = 5 + Math.random() * 7;
+      q.color = i % 2 ? PAPER : INK;
+    }
+  }
+
+  boom(x, y, color, big) {
+    const n = this.reduced ? (big ? 6 : 3) : big ? 18 : 8;
+    for (let i = 0; i < n; i++) {
+      const q = this.acquire();
+      if (!q) return;
+      const a = (i / n) * TAU + Math.random() * 0.4;
+      const sp = 50 + Math.random() * (big ? 240 : 110);
+      q.kind = 0;
+      q.x = x;
+      q.y = y;
+      q.vx = Math.cos(a) * sp;
+      q.vy = Math.sin(a) * sp;
+      q.life = q.max = 0.32 + Math.random() * 0.38;
+      q.size = 3 + Math.random() * (big ? 6 : 3.5);
+      q.rot = Math.random() * TAU;
+      q.vr = (Math.random() - 0.5) * 9;
+      q.color = i % 3 === 0 ? PAPER : color;
+    }
+    if (!this.reduced && big) {
+      for (let i = 0; i < 3; i++) {
+        const q = this.acquire();
+        if (!q) break;
+        const a = Math.random() * TAU;
+        q.kind = 3;
+        q.x = x;
+        q.y = y;
+        q.vx = Math.cos(a) * 20;
+        q.vy = Math.sin(a) * 20;
+        q.life = q.max = 0.45;
+        q.size = 8 + Math.random() * 6;
+        q.color = PAPER;
+      }
+    }
+    const ring = this.acquire();
+    if (ring) {
+      ring.kind = 2;
+      ring.x = x;
+      ring.y = y;
+      ring.vx = 0;
+      ring.vy = 0;
+      ring.life = ring.max = big ? 0.38 : 0.24;
+      ring.size = big ? 14 : 6;
+      ring.color = INK;
+    }
+  }
+
+  burst(x, y, color) {
+    const n = this.reduced ? 4 : 8;
+    for (let i = 0; i < n; i++) {
+      const q = this.acquire();
+      if (!q) return;
+      const a = (i / n) * TAU;
+      q.kind = 0;
+      q.x = x;
+      q.y = y;
+      q.vx = Math.cos(a) * 90;
+      q.vy = Math.sin(a) * 90;
+      q.life = q.max = 0.28;
+      q.size = 3;
+      q.rot = a;
+      q.vr = 0;
+      q.color = color;
+    }
+  }
+
+  floater(x, y, pts) {
+    const q = this.acquire();
+    if (!q) return;
+    const idx = Math.round((pts - 100) / 25);
+    q.kind = 5;
+    q.size = idx < 0 ? 0 : idx > 8 ? 8 : idx;
+    q.x = x;
+    q.y = y;
+    q.vx = 0;
+    q.vy = -32;
+    q.life = q.max = 0.75;
+    q.color = INK;
+  }
+
+  draw(alpha, dt) {
+    const ctx = this.ctx;
+    const sim = this.sim;
+    const player = sim.player;
+    this.follow(player, alpha, dt);
+    this.shakeX += (0 - this.shakeX) * Math.min(1, dt * 16);
+    this.shakeY += (0 - this.shakeY) * Math.min(1, dt * 16);
+    this.stepParts(dt);
+
+    const dpr = this.dpr;
+    const z = this.zoom;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = OUTER;
+    ctx.fillRect(0, 0, this.w, this.h);
+
+    const ox = this.w * 0.5 - this.camX * z + this.shakeX;
+    const oy = this.h * 0.5 - this.camY * z + this.shakeY;
+    ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * ox, dpr * oy);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+
+    this.drawField(ctx, sim);
+    this.drawClouds(ctx, sim, true);
+    this.drawMines(ctx, sim);
+    this.drawCrates(ctx, sim);
+    this.drawBullets(ctx, sim, alpha);
+    this.drawMissiles(ctx, sim, alpha);
+    this.drawPlanes(ctx, sim, alpha);
+    this.drawClouds(ctx, sim, false);
+    this.drawLasers(ctx, sim, alpha);
+    this.drawParts(ctx);
+    this.drawNames(ctx, sim, alpha);
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const pads = document.body.classList.contains("pads");
+    if (!pads && this.w >= 860 && this.h >= 560) this.drawMap(ctx, sim);
+    if (sim.started && player && player.alive) this.drawOffscreen(ctx, sim, alpha);
+    if (this.showReticle) paintReticle(ctx, this.retX, this.retY);
+  }
+
+  follow(player, alpha, dt) {
+    let tx = Math.cos(this.sim.time * 0.045) * 260;
+    let ty = Math.sin(this.sim.time * 0.037) * 190;
+    if (player && player.joined) {
+      const h = lerpAng(player.pHeading, player.heading, alpha);
+      const x = lerp(player.px, player.x, alpha);
+      const y = lerp(player.py, player.y, alpha);
+      const look = player.alive ? 78 : 0;
+      tx = x + Math.cos(h) * look;
+      ty = y + Math.sin(h) * look;
+    }
+    const k = 1 - Math.exp(-dt * 5.2);
+    this.camX += (tx - this.camX) * k;
+    this.camY += (ty - this.camY) * k;
+  }
+
+  drawField(ctx, sim) {
+    const edge = sim.player && sim.player.alive ? sim.player.edge : 0;
+    paintField(
+      ctx,
+      this.paper,
+      this.camX,
+      this.camY,
+      this.w / this.zoom * 0.5 + 80,
+      this.h / this.zoom * 0.5 + 80,
+      edge
+    );
+  }
+
+  drawClouds(ctx, sim, shadow) {
+    const cs = sim.clouds;
+    for (let i = 0; i < cs.length; i++) paintCloud(ctx, cs[i], i, shadow);
+  }
+
+  drawMines(ctx, sim) {
+    const bag = sim.mines;
+    for (let i = 0; i < bag.n; i++) {
+      const m = bag.arr[i];
+      if (!this.near(m.x, m.y, 40)) continue;
+      const armed = m.arm <= 0;
+      const blink = this.reduced || ((sim.time * 6) | 0) % 2 === 0;
+      paintMine(ctx, m, armed, armed && blink);
+    }
+  }
+
+  drawCrates(ctx, sim) {
+    for (let i = 0; i < sim.crates.length; i++) {
+      const c = sim.crates[i];
+      if (!c.active || !this.near(c.x, c.y, 30)) continue;
+      const bob = this.reduced ? 0 : Math.sin(sim.time * 2.2 + i) * 3.5;
+      paintCrate(ctx, c, c.y + bob);
+    }
+  }
+
+  drawBullets(ctx, sim, alpha) {
+    const bag = sim.bullets;
+    for (let i = 0; i < bag.n; i++) {
+      const b = bag.arr[i];
+      const x = lerp(b.px, b.x, alpha);
+      const y = lerp(b.py, b.y, alpha);
+      if (!this.near(x, y, 16)) continue;
+      const ang = Math.atan2(b.vy, b.vx);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(ang);
+      const len = b.kind === 4 ? 6 : 8;
+      ctx.lineCap = "round";
+      if (b.kind === 1) ctx.strokeStyle = "#b36a12";
+      else if (b.kind === 4) ctx.strokeStyle = "#4f5d28";
+      else if (b.owner === sim.player.id) ctx.strokeStyle = PAPER;
+      else ctx.strokeStyle = INK;
+      ctx.lineWidth = b.kind === 4 ? 3.4 : 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-len * 0.5, 0);
+      ctx.lineTo(len * 0.5, b.kind === 4 ? 0.6 : 0);
+      ctx.stroke();
+      if (b.kind !== 1 && b.kind !== 4 && b.owner === sim.player.id) {
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  drawMissiles(ctx, sim, alpha) {
+    const bag = sim.missiles;
+    for (let i = 0; i < bag.n; i++) {
+      const m = bag.arr[i];
+      const x = lerp(m.px, m.x, alpha);
+      const y = lerp(m.py, m.y, alpha);
+      if (!this.near(x, y, 20)) continue;
+      const h = lerpAng(m.pHeading, m.heading, alpha);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(h);
+      const j = ((m.owner * 17) % 5) * 0.25;
+      ctx.fillStyle = "#9d2f2f";
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.25;
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(11, j * 0.2);
+      ctx.quadraticCurveTo(4, 3.4, -7, 2.2);
+      ctx.lineTo(-8, -1.6);
+      ctx.quadraticCurveTo(3, -3.2, 11, -0.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = PAPER;
+      ctx.beginPath();
+      ctx.arc(4, 0, 1.3, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  drawPlanes(ctx, sim, alpha) {
+    const ps = sim.planes;
+    const order = this.order;
+    let n = 0;
+    for (let i = 0; i < ps.length; i++) {
+      if (ps[i].joined && ps[i].alive) order[n++] = i;
+    }
+    for (let i = 1; i < n; i++) {
+      const v = order[i];
+      const y = ps[v].y;
+      let j = i - 1;
+      while (j >= 0 && ps[order[j]].y > y) {
+        order[j + 1] = order[j];
+        j--;
+      }
+      order[j + 1] = v;
+    }
+    for (let i = 0; i < n; i++) {
+      const p = ps[order[i]];
+      const x = lerp(p.px, p.x, alpha);
+      const y = lerp(p.py, p.y, alpha);
+      const h = lerpAng(p.pHeading, p.heading, alpha);
+      if (!this.near(x, y, 50)) continue;
+      this.drawTrail(ctx, p, x, y, h);
+      let fade = 1;
+      if (p.hidden) fade = p.isPlayer ? 0.8 : 0.36;
+      if (p.invuln > 0) {
+        if (this.reduced) fade *= 0.7;
+        else fade *= Math.sin(sim.time * 26) > 0 ? 1 : 0.38;
+      }
+      this.paintPlane(ctx, p, x, y, h, fade, sim.time);
+    }
+  }
+
+  drawTrail(ctx, p, x, y, h) {
+    const count = p.trailN;
+    if (count < 2) return;
+    const limit = this.reduced ? 7 : count;
+    const n = count < limit ? count : limit;
+    const start = (p.trailI - n + TRAIL) % TRAIL;
+    ctx.beginPath();
+    for (let k = 0; k < n; k++) {
+      const i = (start + k) % TRAIL;
+      const tx = p.trail[i * 2];
+      const ty = p.trail[i * 2 + 1];
+      if (k === 0) ctx.moveTo(tx, ty);
+      else ctx.lineTo(tx, ty);
+    }
+    ctx.lineTo(x - Math.cos(h) * 16, y - Math.sin(h) * 16);
+    if (p.burning) ctx.strokeStyle = "rgba(194,69,45,0.55)";
+    else if (p.overT > 0) ctx.strokeStyle = "rgba(179,106,18,0.55)";
+    else ctx.strokeStyle = "rgba(42,33,24,0.28)";
+    ctx.lineWidth = p.burning ? 2.6 : 1.7;
+    ctx.lineCap = "round";
+    ctx.stroke();
+  }
+
+  paintPlane(ctx, p, x, y, h, alpha, time) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(h);
+    ctx.scale(1.16, 1.16);
+    ctx.globalAlpha = alpha;
+    paintInkPlane(ctx, p, time, this.reduced);
+    ctx.restore();
+
+    if (p.shieldT > 0 && p.shieldHp > 0) {
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.95;
+      ctx.strokeStyle = "#2c5878";
+      ctx.lineWidth = 2;
+      paintShield(ctx, x, y, p.id * 3);
+      ctx.restore();
+    }
+  }
+
+  drawLasers(ctx, sim, alpha) {
+    const ps = sim.planes;
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i];
+      if (!p.alive || !p.laserOn) continue;
+      const x = lerp(p.px, p.x, alpha);
+      const y = lerp(p.py, p.y, alpha);
+      const h = lerpAng(p.pHeading, p.heading, alpha);
+      const len = p.laserLen > 0 ? p.laserLen : 540;
+      const x0 = x + Math.cos(h) * 18;
+      const y0 = y + Math.sin(h) * 18;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x0 + Math.cos(h) * len, y0 + Math.sin(h) * len);
+      ctx.strokeStyle = "#1f6f78";
+      ctx.lineWidth = 3.4;
+      ctx.stroke();
+      ctx.strokeStyle = PAPER;
+      ctx.lineWidth = 1.15;
+      ctx.stroke();
+    }
+  }
+
+  stepParts(dt) {
+    const drag = this.reduced ? 1 : Math.exp(-dt * 1.4);
+    const ps = this.parts;
+    for (let i = 0; i < ps.length; i++) {
+      const q = ps[i];
+      if (!q.on) continue;
+      q.life -= dt;
+      if (q.life <= 0) {
+        q.on = false;
+        continue;
+      }
+      q.x += q.vx * dt;
+      q.y += q.vy * dt;
+      q.vx *= drag;
+      q.vy *= drag;
+      q.rot += q.vr * dt;
+    }
+  }
+
+  drawParts(ctx) {
+    const ps = this.parts;
+    for (let i = 0; i < ps.length; i++) {
+      const q = ps[i];
+      if (!q.on) continue;
+      const u = q.life / q.max;
+      if (q.kind === 0) {
+        ctx.save();
+        ctx.translate(q.x, q.y);
+        ctx.rotate(q.rot);
+        ctx.globalAlpha = u > 1 ? 1 : u;
+        ctx.fillStyle = q.color;
+        paintScrap(ctx, q, i + 3);
+        ctx.restore();
+      } else if (q.kind === 1) {
+        const ang = Math.atan2(q.vy, q.vx);
+        ctx.globalAlpha = u;
+        ctx.strokeStyle = q.color;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(q.x, q.y);
+        ctx.lineTo(q.x - Math.cos(ang) * q.size, q.y - Math.sin(ang) * q.size);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      } else if (q.kind === 2) {
+        const grow = 1 - u;
+        ctx.globalAlpha = u;
+        ctx.strokeStyle = q.color;
+        ctx.lineWidth = 1.8;
+        paintSplatter(ctx, q.x, q.y, q.size + grow * 28, i + 11);
+        ctx.globalAlpha = 1;
+      } else if (q.kind === 3) {
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, q.size * (1.1 + (1 - u)), 0, TAU);
+        ctx.globalAlpha = u * 0.4;
+        ctx.fillStyle = q.color;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      } else if (q.kind === 5) {
+        ctx.globalAlpha = u;
+        ctx.fillStyle = INK;
+        ctx.font = "700 16px Kalam, cursive";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(PLUS[q.size | 0], q.x, q.y);
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+
+  drawNames(ctx, sim, alpha) {
+    ctx.font = "700 14px Kalam, cursive";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const ps = sim.planes;
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i];
+      if (!p.joined || !p.alive) continue;
+      if (p.hidden && !p.isPlayer) continue;
+      const x = lerp(p.px, p.x, alpha);
+      const y = lerp(p.py, p.y, alpha);
+      if (!this.near(x, y, 30)) continue;
+      const ny = y - 30;
+      ctx.fillStyle = INK;
+      ctx.fillText(p.name, x, ny);
+      const hp = p.hp / PLANE_HP;
+      const w = 26;
+      ctx.fillStyle = "rgba(36,28,22,0.18)";
+      ctx.fillRect(x - w * 0.5, ny + 9, w, 3);
+      ctx.fillStyle = p.color;
+      const fw = w * (hp < 0 ? 0 : hp > 1 ? 1 : hp);
+      ctx.fillRect(x - w * 0.5, ny + 9, fw, 3);
+    }
+  }
+
+  drawMap(ctx, sim) {
+    const r = 56;
+    const cx = this.w - 18 - r;
+    const cy = this.h - 18 - r;
+    pathDisc(ctx, cx, cy, r, 9);
+    ctx.fillStyle = "#e7d7b4";
+    ctx.fill();
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 3, 0, TAU);
+    ctx.clip();
+    const s = (r - 12) / ARENA_R;
+    ctx.beginPath();
+    ctx.arc(cx, cy, WARN_R * s, 0, TAU);
+    ctx.strokeStyle = "rgba(122,52,28,0.55)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    for (let i = 0; i < sim.crates.length; i++) {
+      const c = sim.crates[i];
+      if (!c.active) continue;
+      ctx.fillStyle = CRATE_COLOR[c.type] || INK;
+      ctx.fillRect(cx + c.x * s - 1.5, cy + c.y * s - 1.5, 3, 3);
+    }
+    const ps = sim.planes;
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i];
+      if (!p.joined || !p.alive) continue;
+      ctx.fillStyle = p.color;
+      if (p.isPlayer) {
+        ctx.save();
+        ctx.translate(cx + p.x * s, cy + p.y * s);
+        ctx.rotate(p.heading);
+        ctx.beginPath();
+        ctx.moveTo(5, 0);
+        ctx.lineTo(-3.5, 3);
+        ctx.lineTo(-3.5, -3);
+        ctx.fill();
+        ctx.restore();
+      } else {
+        ctx.fillRect(cx + p.x * s - 2, cy + p.y * s - 2, 4, 4);
+      }
+    }
+    ctx.restore();
+  }
+
+  drawOffscreen(ctx, sim, alpha) {
+    const ps = sim.planes;
+    const player = sim.player;
+    let n = 0;
+    const idx = this.offI;
+    const dist = this.offD;
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i];
+      if (!p.joined || !p.alive || p.isPlayer) continue;
+      const x = lerp(p.px, p.x, alpha);
+      const y = lerp(p.py, p.y, alpha);
+      const sx = (x - this.camX) * this.zoom + this.w * 0.5;
+      const sy = (y - this.camY) * this.zoom + this.h * 0.5;
+      if (sx > 24 && sy > 24 && sx < this.w - 24 && sy < this.h - 24) continue;
+      const dx = x - player.x;
+      const dy = y - player.y;
+      const d2 = dx * dx + dy * dy;
+      if (n < 4) {
+        idx[n] = i;
+        dist[n] = d2;
+        n++;
+      } else {
+        let worst = 0;
+        for (let k = 1; k < 4; k++) if (dist[k] > dist[worst]) worst = k;
+        if (d2 < dist[worst]) {
+          idx[worst] = i;
+          dist[worst] = d2;
+        }
+      }
+    }
+    for (let k = 0; k < n; k++) {
+      const p = ps[idx[k]];
+      const x = lerp(p.px, p.x, alpha);
+      const y = lerp(p.py, p.y, alpha);
+      const sx = (x - this.camX) * this.zoom + this.w * 0.5;
+      const sy = (y - this.camY) * this.zoom + this.h * 0.5;
+      const ang = Math.atan2(sy - this.h * 0.5, sx - this.w * 0.5);
+      const hw = this.w * 0.5 - 32;
+      const hh = this.h * 0.5 - 32;
+      const ac = Math.abs(Math.cos(ang));
+      const as = Math.abs(Math.sin(ang));
+      const tx = ac < 0.001 ? 1e6 : hw / ac;
+      const ty = as < 0.001 ? 1e6 : hh / as;
+      const t = tx < ty ? tx : ty;
+      const px = this.w * 0.5 + Math.cos(ang) * t;
+      const py = this.h * 0.5 + Math.sin(ang) * t;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(ang);
+      ctx.fillStyle = p.color;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(9, 0);
+      ctx.lineTo(-7, 5.5);
+      ctx.lineTo(-7, -5.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  near(x, y, margin) {
+    const z = this.zoom;
+    const sx = (x - this.camX) * z + this.w * 0.5;
+    const sy = (y - this.camY) * z + this.h * 0.5;
+    return sx > -margin && sy > -margin && sx < this.w + margin && sy < this.h + margin;
+  }
+}
