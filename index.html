@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#c4ab84" />
+  <title>Dogfight Den</title>
+  <meta name="description" content="Dogfight Den is an original top-down dogfight. Steer a plane that never stops, grab a crate, and stay inside the circle." />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/css/game.css" />
+</head>
+<body>
+  <canvas id="c" aria-label="Dogfight Den arena"></canvas>
+  <div id="vignette"></div>
+
+  <div class="sys">
+    <button type="button" id="muteBtn" aria-pressed="false">Sound</button>
+    <button type="button" id="pauseBtn" hidden>Pause</button>
+  </div>
+
+  <div id="hud" hidden>
+    <div id="feed" class="feed" aria-live="polite">
+      <p hidden><b></b><b></b></p>
+      <p hidden><b></b><b></b></p>
+      <p hidden><b></b><b></b></p>
+      <p hidden><b></b><b></b></p>
+    </div>
+
+    <div id="boardWrap" class="board">
+      <h2>The den</h2>
+      <ol id="board">
+        <li><span class="rk"></span><i class="swatch"></i><span class="nm"></span><span class="sc"></span></li>
+        <li><span class="rk"></span><i class="swatch"></i><span class="nm"></span><span class="sc"></span></li>
+        <li><span class="rk"></span><i class="swatch"></i><span class="nm"></span><span class="sc"></span></li>
+        <li><span class="rk"></span><i class="swatch"></i><span class="nm"></span><span class="sc"></span></li>
+        <li><span class="rk"></span><i class="swatch"></i><span class="nm"></span><span class="sc"></span></li>
+        <li><span class="rk"></span><i class="swatch"></i><span class="nm"></span><span class="sc"></span></li>
+      </ol>
+    </div>
+
+    <p id="edgeWarn" hidden>Turn in</p>
+    <p id="hint" hidden></p>
+
+    <div class="instrument">
+      <div class="inst-top">
+        <span id="score">0</span>
+        <span id="streak"></span>
+      </div>
+      <div class="hp" aria-hidden="true"><span id="hpFill"></span></div>
+      <div id="weaponRow" hidden>
+        <div class="inst-top"><span id="weapon"></span></div>
+        <div class="meter"><span id="weaponFill"></span></div>
+      </div>
+      <div class="inst-top">
+        <span>Burn</span>
+        <span id="cover"></span>
+      </div>
+      <div class="meter burn"><span id="burnFill"></span></div>
+    </div>
+  </div>
+
+  <button id="brake" class="pad" type="button" aria-label="Brake">Brake</button>
+  <button id="burn" class="pad" type="button" aria-label="Burn">Burn</button>
+
+  <section id="title" class="overlay">
+    <div class="card">
+      <svg class="ink-border" viewBox="0 0 200 260" preserveAspectRatio="none" aria-hidden="true">
+        <path fill="none" stroke="#2a2118" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" d="M14 20 C 36 8, 78 16, 118 9 C 156 4, 186 16, 188 36 C 194 78, 180 120, 190 168 C 196 210, 184 244, 156 250 C 112 260, 64 248, 36 254 C 12 252, 6 220, 10 176 C 4 128, 16 78, 8 42 C 6 28, 8 22, 14 20 Z"/>
+      </svg>
+      <svg class="mark" viewBox="0 0 64 36" aria-hidden="true">
+        <path fill="#c2452d" stroke="#2a2118" stroke-width="1.4" stroke-linejoin="round" d="M5 27 C 12 22, 20 14, 30 8 L 33 12 C 22 16, 12 24, 8 29 Z" />
+        <path fill="#1e4d6e" stroke="#2a2118" stroke-width="1.4" stroke-linejoin="round" d="M59 27 C 52 22, 44 14, 34 8 L 31 12 C 42 16, 52 24, 56 29 Z" />
+        <path fill="#2a2118" d="M29 9 h5 l1 18 h-7 z" />
+      </svg>
+      <p class="kicker">Field notes</p>
+      <h1 class="wordmark">Dogfight<span>Den</span></h1>
+      <p class="lede">A flat circle of sky. Planes that do not stop. Crates that do not last.</p>
+      <form id="titleForm">
+        <label for="pilot">Call sign</label>
+        <input id="pilot" name="pilot" maxlength="14" autocomplete="nickname" spellcheck="false" value="Redtail" />
+        <button id="go" class="primary" type="submit">Take off</button>
+      </form>
+      <ul class="controls">
+        <li><b>Mouse</b> steers</li>
+        <li><b>Click</b> burns</li>
+        <li><b>A D</b> bank</li>
+        <li><b>S</b> brakes</li>
+        <li><b>Drag</b> on touch</li>
+        <li><b>Guns</b> already hot</li>
+      </ul>
+      <p id="bestTitle" class="best"></p>
+      <p class="fine">Your call sign stays in this browser. Nothing else is kept.</p>
+    </div>
+  </section>
+
+  <section id="dead" class="overlay scrim" hidden aria-live="polite">
+    <div class="card">
+      <svg class="ink-border" viewBox="0 0 200 260" preserveAspectRatio="none" aria-hidden="true">
+        <path fill="none" stroke="#2a2118" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" d="M14 20 C 36 8, 78 16, 118 9 C 156 4, 186 16, 188 36 C 194 78, 180 120, 190 168 C 196 210, 184 244, 156 250 C 112 260, 64 248, 36 254 C 12 252, 6 220, 10 176 C 4 128, 16 78, 8 42 C 6 28, 8 22, 14 20 Z"/>
+      </svg>
+      <p class="kicker">Shot down</p>
+      <p class="killer"><i id="killerSwatch"></i><span id="killerName">someone</span></p>
+      <p id="lifeLine"></p>
+      <p id="matchLine" class="best"></p>
+      <p id="countdown" class="kicker"></p>
+      <div class="actions">
+        <button id="again" class="primary" type="button">Return to the air</button>
+        <button id="endFromDead" class="ghost" type="button">End sortie</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="pause" class="overlay scrim" hidden>
+    <div class="card">
+      <svg class="ink-border" viewBox="0 0 200 260" preserveAspectRatio="none" aria-hidden="true">
+        <path fill="none" stroke="#2a2118" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" d="M14 20 C 36 8, 78 16, 118 9 C 156 4, 186 16, 188 36 C 194 78, 180 120, 190 168 C 196 210, 184 244, 156 250 C 112 260, 64 248, 36 254 C 12 252, 6 220, 10 176 C 4 128, 16 78, 8 42 C 6 28, 8 22, 14 20 Z"/>
+      </svg>
+      <p class="kicker">Holding pattern</p>
+      <h2 class="wordmark small">The den<span>waits</span></h2>
+      <p class="lede">Nothing moves until you say so.</p>
+      <div class="actions">
+        <button id="resume" class="primary" type="button">Resume</button>
+        <button id="endFromPause" class="ghost" type="button">End sortie</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="debrief" class="overlay scrim" hidden>
+    <div class="card">
+      <svg class="ink-border" viewBox="0 0 200 260" preserveAspectRatio="none" aria-hidden="true">
+        <path fill="none" stroke="#2a2118" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" d="M14 20 C 36 8, 78 16, 118 9 C 156 4, 186 16, 188 36 C 194 78, 180 120, 190 168 C 196 210, 184 244, 156 250 C 112 260, 64 248, 36 254 C 12 252, 6 220, 10 176 C 4 128, 16 78, 8 42 C 6 28, 8 22, 14 20 Z"/>
+      </svg>
+      <p class="kicker">Sortie over</p>
+      <h2 class="wordmark small">Back on<span>the ground</span></h2>
+      <dl class="stats">
+        <div><dt>Score</dt><dd id="dScore">0</dd></div>
+        <div><dt>Kills</dt><dd id="dKills">0</dd></div>
+        <div><dt>Deaths</dt><dd id="dDeaths">0</dd></div>
+        <div><dt>Best streak</dt><dd id="dStreak">0</dd></div>
+        <div><dt>Time</dt><dd id="dTime">0:00</dd></div>
+      </dl>
+      <p id="bestDebrief" class="best"></p>
+      <div class="actions">
+        <button id="fly" class="primary" type="button">Fly again</button>
+        <button id="toHangar" class="ghost" type="button">Hangar</button>
+      </div>
+    </div>
+  </section>
+
+  <p id="fps" hidden></p>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
