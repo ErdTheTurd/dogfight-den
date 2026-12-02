@@ -7,7 +7,7 @@
   <title>Dogfight Den</title>
   <meta name="description" content="Dogfight Den is an original top-down dogfight. Steer a plane that never stops, grab a crate, and stay inside the circle." />
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-  <script type="module" crossorigin src="./assets/index-CVt9eOUN.js"></script>
+  <script type="module" crossorigin src="./assets/index-C3gEoEYu.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-CYvsYDeQ.css">
 </head>
 <body>
@@ -169,21 +169,21 @@
           <button id="shopAct" class="primary" type="button">Equip</button>
         </div>
         <div class="shop-lists">
-          <div class="shop-tabs" id="shopTabs">
-            <button type="button" data-tab="skin">Paint</button>
-            <button type="button" data-tab="kit">Kits</button>
-            <button type="button" data-tab="up">Upgrades</button>
-            <button type="button" data-tab="trail">Trails</button>
-            <button type="button" data-tab="perk">Start</button>
+          <div class="shop-tabs" id="shopTabs" role="tablist" aria-label="Hangar">
+            <button type="button" role="tab" id="tab-skin" data-tab="skin" aria-controls="skinList" aria-selected="true">Paint</button>
+            <button type="button" role="tab" id="tab-kit" data-tab="kit" aria-controls="kitPane" aria-selected="false" tabindex="-1">Kits</button>
+            <button type="button" role="tab" id="tab-up" data-tab="up" aria-controls="upList" aria-selected="false" tabindex="-1">Upgrades</button>
+            <button type="button" role="tab" id="tab-trail" data-tab="trail" aria-controls="trailList" aria-selected="false" tabindex="-1">Trails</button>
+            <button type="button" role="tab" id="tab-perk" data-tab="perk" aria-controls="perkList" aria-selected="false" tabindex="-1">Start</button>
           </div>
-          <div id="skinList" class="item-list"></div>
-          <div id="kitPane" hidden>
+          <div id="skinList" class="item-list" role="tabpanel" aria-labelledby="tab-skin"></div>
+          <div id="kitPane" role="tabpanel" aria-labelledby="tab-kit" hidden>
             <p class="fine">One kit at a time. A longer burn, a tighter brake, a quicker gun, or a little more cloth.</p>
             <div id="kitList" class="item-list"></div>
           </div>
-          <div id="upList" class="item-list" hidden></div>
-          <div id="trailList" class="item-list" hidden></div>
-          <div id="perkList" class="item-list" hidden></div>
+          <div id="upList" class="item-list" role="tabpanel" aria-labelledby="tab-up" hidden></div>
+          <div id="trailList" class="item-list" role="tabpanel" aria-labelledby="tab-trail" hidden></div>
+          <div id="perkList" class="item-list" role="tabpanel" aria-labelledby="tab-perk" hidden></div>
           <p class="fine">Kills, streaks, time in the air, and crates pay in coins. The purse stays in this browser.</p>
         </div>
       </div>
