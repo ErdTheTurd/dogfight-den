@@ -186,7 +186,9 @@ export class Hud {
     for (let i = 0; i < ps.length; i++) if (ps[i].joined) rank.push(ps[i]);
     rank.sort(byRank);
     const rows = this.rows;
-    const top = rank.length < 5 ? rank.length : 5;
+    const narrow = typeof window !== "undefined" && window.matchMedia("(max-width: 720px)").matches;
+    const limit = narrow ? 3 : 5;
+    const top = rank.length < limit ? rank.length : limit;
     let playerAt = -1;
     for (let i = 0; i < rank.length; i++) if (rank[i].isPlayer) playerAt = i;
     for (let i = 0; i < 5; i++) {
@@ -199,7 +201,7 @@ export class Hud {
       this.fillRow(row, i + 1, rank[i]);
     }
     const extra = rows[5];
-    if (playerAt >= 5) {
+    if (playerAt >= limit) {
       extra.hidden = false;
       this.fillRow(extra, playerAt + 1, rank[playerAt]);
     } else {

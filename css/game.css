@@ -552,8 +552,9 @@ input[type="text"], input:not([type]) {
     width: min(260px, calc(100vw - 200px));
     max-width: none;
   }
-  .board { width: 150px; padding: 6px; }
-  .board li { font-size: 12px; gap: 4px; }
+  .board { width: 132px; padding: 4px 5px; }
+  .board h2 { font-size: 11px; margin-bottom: 2px; }
+  .board li { font-size: 11px; gap: 3px; line-height: 1.2; padding: 1px 2px; }
   .feed { max-width: 42vw; }
   .card { padding: 22px max(36px, 12%) 20px; box-shadow: 4px 4px 0 var(--ink); }
 }

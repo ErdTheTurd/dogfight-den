@@ -84,8 +84,12 @@ export class Renderer {
       this.canvas.width = pw;
       this.canvas.height = ph;
     }
-    const fit = Math.min(w, h) / 700;
-    this.zoom = fit < 0.7 ? 0.7 : fit > 1.12 ? 1.12 : fit;
+    // Shorter side shows ~1550 world units, about 2.2× the old 700-unit view.
+    const span = 1550;
+    let zoom = Math.min(w, h) / span;
+    if (zoom < 0.24) zoom = 0.24;
+    if (zoom > 0.62) zoom = 0.62;
+    this.zoom = zoom;
   }
 
   acquire() {
@@ -499,7 +503,8 @@ export class Renderer {
     else if (p.overT > 0) ctx.strokeStyle = "rgba(179,106,18,0.55)";
     else if (p.trailInk) ctx.strokeStyle = p.trailInk;
     else ctx.strokeStyle = "rgba(42,33,24,0.28)";
-    ctx.lineWidth = p.burning ? (this.reduced ? 2.4 : 3.6) : 1.7;
+    const ramp = p.burnRamp > 0 ? p.burnRamp : p.burning ? 1 : 0;
+    ctx.lineWidth = 1.7 + (this.reduced ? 0.8 : 2.2) * ramp;
     ctx.stroke();
   }
 
@@ -507,7 +512,10 @@ export class Renderer {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(h);
-    ctx.scale(1.16, 1.16);
+    const z = this.viewZoom() || 1;
+    const natural = 52 * z;
+    const boost = Math.min(1.65, Math.max(1, 32 / natural));
+    ctx.scale(1.16 * boost, 1.16 * boost);
     ctx.globalAlpha = alpha;
     paintInkPlane(ctx, p, time, this.reduced);
     ctx.restore();
@@ -630,7 +638,8 @@ export class Renderer {
       } else if (q.kind === 5) {
         ctx.globalAlpha = u;
         ctx.fillStyle = INK;
-        ctx.font = "700 16px Kalam, cursive";
+        const zf = this.viewZoom() || 1;
+        ctx.font = "700 " + 16 / zf + "px Kalam, cursive";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(PLUS[q.size | 0], q.x, q.y);
@@ -640,7 +649,8 @@ export class Renderer {
   }
 
   drawNames(ctx, sim, alpha) {
-    ctx.font = "700 14px Kalam, cursive";
+    const z = this.viewZoom() || 1;
+    ctx.font = "700 " + 15 / z + "px Kalam, cursive";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const ps = sim.planes;
@@ -651,16 +661,17 @@ export class Renderer {
       const x = lerp(p.px, p.x, alpha);
       const y = lerp(p.py, p.y, alpha);
       if (!this.near(x, y, 30)) continue;
-      const ny = y - 30;
+      const ny = y - 26 / z;
       ctx.fillStyle = INK;
       ctx.fillText(p.name, x, ny);
       const hp = p.hp / PLANE_HP;
-      const w = 26;
+      const w = 30 / z;
+      const bar = 3.2 / z;
       ctx.fillStyle = "rgba(36,28,22,0.18)";
-      ctx.fillRect(x - w * 0.5, ny + 9, w, 3);
+      ctx.fillRect(x - w * 0.5, ny + 10 / z, w, bar);
       ctx.fillStyle = p.color;
       const fw = w * (hp < 0 ? 0 : hp > 1 ? 1 : hp);
-      ctx.fillRect(x - w * 0.5, ny + 9, fw, 3);
+      ctx.fillRect(x - w * 0.5, ny + 10 / z, fw, bar);
     }
   }
 
@@ -778,7 +789,7 @@ export class Renderer {
   }
 
   viewZoom() {
-    return this.zoom * (1 - this.burnZoom * 0.09);
+    return this.zoom * (1 - this.burnZoom * 0.04);
   }
 
   advanceBurn(dt, burning) {

@@ -121,7 +121,7 @@ function makePlane(id) {
     lifeKills: 0, lifeScore: 0,
     lastLifeKills: 0, lastLifeScore: 0, lastStreak: 0,
     lastKiller: "", lastKillerColor: "#241c16", lastPts: 0, deathCause: "",
-    fuel: 1, burning: false,
+    fuel: 1, burning: false, burnRamp: 0, burnCut: 0,
     gunMod: 0, weaponT: 0, shieldT: 0, shieldHp: 0, overT: 0,
     flyAt: 0,
     fireCd: 0, missileCd: 0, mineCd: 0,     flash: 0, hitFlash: 0,
@@ -162,6 +162,9 @@ export class GameSim {
     this.crateT = 1.2;
     this.recruitT = 2;
     this.diff = 0.28;
+    this._chaseCap = 0;
+    this._chaseOn = false;
+    this._chaseErr = 0;
     this._build();
   }
 
@@ -424,6 +427,12 @@ export class GameSim {
         x = px;
         y = py;
       }
+      const cap = WARN_R * 0.7;
+      const rr = Math.hypot(x, y);
+      if (rr > cap) {
+        x *= cap / rr;
+        y *= cap / rr;
+      }
     }
     p.x = p.px = x;
     p.y = p.py = y;
@@ -444,6 +453,8 @@ export class GameSim {
     p.respawn = 0;
     p.fuel = 1;
     p.burning = false;
+    p.burnRamp = 0;
+    p.burnCut = 0;
     p.gunMod = 0;
     p.weaponT = 0;
     p.shieldT = 0;
@@ -769,6 +780,13 @@ export class GameSim {
           if (Math.hypot(p.x, p.y) > WARN_R && (steer > 0.15 || steer < -0.15)) {
             steer = steer > 0 ? 1 : -1;
           }
+          this._chaseCap = 0;
+          this._chaseOn = false;
+          if (p.burnRamp > 0.15) this._burnChase(p);
+          if (this._chaseErr < 0.44 && this._chaseErr > -0.44 && this._chaseOn) {
+            const bend = clamp(this._chaseErr / 0.4, -1, 1);
+            steer = clamp(steer * 0.7 + bend * 0.3, -1, 1);
+          }
         }
       } else {
         updateBot(this, p, dt, diff);
@@ -803,19 +821,31 @@ export class GameSim {
 
       const drain = kit ? kit.fuelDrain : 1.15;
       const fill = kit ? kit.fuelFill : 2.05;
-      if (burn && p.fuel > 0.03) {
+      const dist = Math.hypot(p.x, p.y);
+      const fromRim = WARN_R - dist;
+      const radial = dist > 1 ? (p.x * Math.cos(p.heading) + p.y * Math.sin(p.heading)) / dist : 0;
+      if (p.isPlayer && fromRim < 250 && radial > 0.05) p.burnCut = 1;
+      else if (p.burnCut && (fromRim > 280 || radial < -0.28)) p.burnCut = 0;
+      const burnOut = p.isPlayer && p.burnCut > 0;
+      if (burn && p.fuel > 0.03 && !burnOut) {
+        p.burnRamp += dt / 0.3;
+        if (p.burnRamp > 1) p.burnRamp = 1;
         p.burning = true;
         p.fuel -= dt / drain;
         if (p.fuel < 0) p.fuel = 0;
       } else {
-        p.burning = false;
+        const drop = burnOut ? dt / 0.1 : dt / 0.16;
+        p.burnRamp -= drop;
+        if (p.burnRamp < 0) p.burnRamp = 0;
+        p.burning = p.burnRamp > 0.04;
         p.fuel += dt / fill;
         if (p.fuel > 1) p.fuel = 1;
       }
 
       let spd = BASE_SPEED * p.speedMul;
-      if (over) spd *= 1.28;
-      if (p.burning) spd *= 1.52;
+      if (over) spd *= 1.22;
+      spd *= 1 + 0.3 * p.burnRamp;
+      if (p.isPlayer && this._chaseCap > 0 && spd > this._chaseCap) spd = this._chaseCap;
       if (brake) spd *= 0.38;
       p.speed = spd;
       p.x += Math.cos(p.heading) * spd * dt;
@@ -850,25 +880,72 @@ export class GameSim {
     p.y += sy * dt;
   }
 
+  _burnChase(p) {
+    let best = null;
+    let bestAbs = 0.44;
+    let bestD = 0;
+    const ps = this.planes;
+    for (let i = 0; i < ps.length; i++) {
+      const o = ps[i];
+      if (!o.alive || o.id === p.id || o.invuln > 0.2) continue;
+      const dx = o.x - p.x;
+      const dy = o.y - p.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > 720 * 720 || d2 < 40 * 40) continue;
+      const err = angDiff(Math.atan2(dy, dx), p.heading);
+      const a = err < 0 ? -err : err;
+      if (a < bestAbs) {
+        bestAbs = a;
+        best = o;
+        bestD = Math.sqrt(d2);
+      }
+    }
+    if (!best) return;
+    const leadT = bestD < 700 ? (bestD / 700) * 0.45 : 0.45;
+    const tx = best.x + Math.cos(best.heading) * best.speed * leadT;
+    const ty = best.y + Math.sin(best.heading) * best.speed * leadT;
+    this._chaseErr = angDiff(Math.atan2(ty - p.y, tx - p.x), p.heading);
+    this._chaseOn = true;
+    if (bestD < 300) {
+      const cap = best.speed * 1.15;
+      const floor = BASE_SPEED * p.speedMul;
+      this._chaseCap = cap > floor ? cap : floor;
+    }
+  }
+
   _bounds(p, dt) {
     let d = Math.hypot(p.x, p.y);
     p.edge = 0;
     p.outside = false;
     if (p.isPlayer) p.rimCue = 0;
-    if (d > WARN_R && d >= 1) {
+    const approach = WARN_R - 220;
+    if (d > approach && d >= 1) {
       const inward = Math.atan2(-p.y, -p.x);
       const err = angDiff(inward, p.heading);
-      let t = (d - WARN_R) / (ARENA_R - WARN_R);
-      if (t > 1) t = 1;
-      p.edge = t;
-      p.outside = true;
-      if (p.isPlayer) p.rimCue = 1;
-      const step = (2.2 + 1.8 * t) * dt;
-      if (err > step) p.heading += step;
-      else if (err < -step) p.heading -= step;
-      else p.heading += err;
-      if (p.heading > Math.PI) p.heading -= Math.PI * 2;
-      else if (p.heading < -Math.PI) p.heading += Math.PI * 2;
+      const nx = p.x / d;
+      const ny = p.y / d;
+      const outward = nx * Math.cos(p.heading) + ny * Math.sin(p.heading);
+      const past = d > WARN_R;
+      let t = 0;
+      if (past) {
+        t = (d - WARN_R) / (ARENA_R - WARN_R);
+        if (t > 1) t = 1;
+        p.edge = t;
+        p.outside = true;
+        if (p.isPlayer) p.rimCue = 1;
+      }
+      if (past || p.burnCut || (outward > 0.2 && p.burnRamp > 0.12)) {
+        let rate = past ? 2.6 + 2.0 * t : 2.4;
+        if (outward > 0.15) rate += 3.1 * outward;
+        if (p.burnCut && outward > 0.05) rate += 3.6;
+        if (p.burnRamp > 0.15 && outward > 0.1) rate += 1.4 * p.burnRamp;
+        const step = rate * dt;
+        if (err > step) p.heading += step;
+        else if (err < -step) p.heading -= step;
+        else p.heading += err;
+        if (p.heading > Math.PI) p.heading -= Math.PI * 2;
+        else if (p.heading < -Math.PI) p.heading += Math.PI * 2;
+      }
     }
     const limit = ARENA_R - 16;
     d = Math.hypot(p.x, p.y);

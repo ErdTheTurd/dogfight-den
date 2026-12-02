@@ -128,7 +128,13 @@ function respawnNow() {
   if (app.suppressFly) return;
   if (!p.alive && p.respawn > p.flyAt) return;
   if (!p.alive) app.sim.forceRespawn(p);
-  if (p.alive && (app.phase === "dead" || app.phase === "pause")) setPhase("play");
+  if (!p.alive) return;
+  app.input.clearHeld();
+  app.suppressFly = false;
+  app.renderer.camX = p.x;
+  app.renderer.camY = p.y;
+  app.respawnAt = app.sim.time;
+  if (app.phase === "dead" || app.phase === "pause") setPhase("play");
 }
 
 function pause() {
@@ -339,8 +345,11 @@ function frame(now) {
 
   if (player.joined && sim.started) {
     if (!player.alive && app.phase === "play") {
-      setPhase("dead");
-      app.suppressFly = !!(app.input.mouseBurn || app.input.keyBurn || app.input.btnBurn);
+      const fresh = app.respawnAt != null && app.sim.time - app.respawnAt < 0.45 && player.invuln > 0;
+      if (!fresh) {
+        setPhase("dead");
+        app.suppressFly = !!(app.input.mouseBurn || app.input.keyBurn || app.input.btnBurn);
+      }
     } else if (player.alive && app.phase === "dead") {
       setPhase("play");
       app.suppressFly = false;
