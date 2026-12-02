@@ -87,8 +87,8 @@ export class Renderer {
     // Shorter side shows about 1200 world units.
     const span = 1200;
     let zoom = Math.min(w, h) / span;
-    if (zoom < 0.24) zoom = 0.24;
-    if (zoom > 0.62) zoom = 0.62;
+    if (zoom < 0.3) zoom = 0.3;
+    if (zoom > 1.05) zoom = 1.05;
     this.zoom = zoom;
   }
 
@@ -392,13 +392,14 @@ export class Renderer {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(ang);
-      const len = b.kind === 4 ? 6 : 8;
+      const hot = b.owner === sim.player.id && sim.dmgBonus > 1.05;
+      const len = (b.kind === 4 ? 6 : 8) + (hot ? 3 : 0);
       ctx.lineCap = "round";
       if (b.kind === 1) ctx.strokeStyle = "#b36a12";
       else if (b.kind === 4) ctx.strokeStyle = "#4f5d28";
       else if (b.owner === sim.player.id) ctx.strokeStyle = PAPER;
       else ctx.strokeStyle = INK;
-      ctx.lineWidth = b.kind === 4 ? 3.4 : 2.4;
+      ctx.lineWidth = hot ? 3.6 : b.kind === 4 ? 3.4 : 2.4;
       ctx.beginPath();
       ctx.moveTo(-len * 0.5, 0);
       ctx.lineTo(len * 0.5, b.kind === 4 ? 0.6 : 0);
@@ -519,7 +520,7 @@ export class Renderer {
     ctx.rotate(h);
     const z = this.viewZoom() || 1;
     const natural = 52 * z;
-    const boost = Math.min(1.65, Math.max(1, 32 / natural));
+    const boost = Math.min(1.8, Math.max(1, 40 / natural));
     ctx.scale(1.16 * boost, 1.16 * boost);
     ctx.globalAlpha = alpha;
     paintInkPlane(ctx, p, time, this.reduced);

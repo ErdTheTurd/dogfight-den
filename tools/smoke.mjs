@@ -383,12 +383,25 @@ boosted.step(1 / 60, {
   burn: false,
   brake: false,
 });
-if (ace.speed < 460 * 1.15) throw new Error("engine upgrade " + ace.speed);
-if (ace.maxHp < 110 * 1.15) throw new Error("armor upgrade " + ace.maxHp);
-if (ace.gunMod !== 1 || ace.weaponT < 9) throw new Error("start weapon missing");
+if (ace.speed < 460 * 1.25) throw new Error("engine upgrade " + ace.speed);
+if (ace.maxHp < 110 * 1.25) throw new Error("armor upgrade " + ace.maxHp);
+if (ace.gunMod !== 1 || ace.weaponT < 9 || !ace.startGun) throw new Error("start weapon missing");
+const perkGuns = { spread: 1, missile: 2, laser: 3, flak: 4, mine: 5 };
+for (const id in perkGuns) {
+  const probe = new GameSim(id.length * 17);
+  probe.applyLoadout(
+    { color: "#c2452d", accent: "#f6edd9", trim: "#241c16", mark: 0, trail: "rgba(42,33,24,0.4)" },
+    { hp: 110, fireMul: 1, fuelDrain: 1.15, fuelFill: 2.05, brakeMul: 1, turnMul: 1 },
+    { ups: { engine: 0, agility: 0, armor: 0, guns: 0, magnet: 0 }, trail: "cloth", perk: id }
+  );
+  probe.startSortie("Perk");
+  if (probe.player.gunMod !== perkGuns[id] || !probe.player.startGun) {
+    throw new Error("perk " + id + " spawned " + probe.player.gunMod);
+  }
+}
 if (ace.trailStyle !== "chalk") throw new Error("contrail style");
-if (boosted.magnetR < 48) throw new Error("magnet " + boosted.magnetR);
-if (boosted.dmgBonus < 1.15 || boosted.fireBonus > 0.9) throw new Error("guns upgrade");
+if (boosted.magnetR < 100) throw new Error("magnet " + boosted.magnetR);
+if (boosted.dmgBonus < 1.25 || boosted.fireBonus > 0.75) throw new Error("guns upgrade");
 for (let i = 0; i < 24; i++) {
   boosted.step(1 / 60, {
     pointer: "keys",

@@ -230,36 +230,36 @@ export const KIT_FILL = {
   quilt: "#e7d3b0",
 };
 
-/** Three bought steps each. About six percent a step. */
+/** Three bought steps each. About ten percent a step. */
 export const UPGRADES = [
   {
     id: "engine",
     name: "Engine",
-    blurb: "A little more cruise and a little more burn. Six percent a step.",
+    blurb: "More cruise and more burn. Ten percent a step.",
     prices: [50, 110, 190],
   },
   {
     id: "agility",
     name: "Agility",
-    blurb: "The wings answer a little sooner. Six percent a step.",
+    blurb: "The wings come around faster. Ten percent a step.",
     prices: [50, 110, 190],
   },
   {
     id: "armor",
     name: "Armor",
-    blurb: "More cloth on the frame, from the next life. Six percent a step.",
+    blurb: "More cloth on the frame, from the next life. Ten percent a step.",
     prices: [55, 120, 200],
   },
   {
     id: "guns",
     name: "Guns",
-    blurb: "A shorter pause and a slightly heavier bullet. Five to six percent a step.",
+    blurb: "A shorter pause and a heavier bullet. Ten percent a step.",
     prices: [60, 130, 210],
   },
   {
     id: "magnet",
     name: "Magnet",
-    blurb: "Crates pull in from a little farther off. Eight percent a step.",
+    blurb: "Crates pull in from much farther off. A wide step each time.",
     prices: [45, 100, 170],
   },
 ];
@@ -373,11 +373,11 @@ export function upgradeStats(ups) {
   const guns = tier("guns");
   const magnet = tier("magnet");
   return {
-    speedMul: 1 + 0.06 * engine,
-    turnMul: 1 + 0.06 * agility,
-    hpMul: 1 + 0.06 * armor,
-    fireMul: 1 - 0.05 * guns,
-    dmgMul: 1 + 0.06 * guns,
-    magnet: 40 * (1 + 0.08 * magnet),
+    speedMul: 1 + 0.1 * engine,
+    turnMul: 1 + 0.1 * agility,
+    hpMul: 1 + 0.1 * armor,
+    fireMul: 1 - 0.1 * guns,
+    dmgMul: 1 + 0.1 * guns,
+    magnet: 40 + 28 * magnet,
   };
 }

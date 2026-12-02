@@ -99,9 +99,17 @@ export class Hud {
     let frac = 0;
     let color = "#241c16";
     if (p.gunMod && p.weaponT > 0) {
-      label = GUN_NAME[p.gunMod] || "Guns";
-      frac = p.weaponT / (GUN_TIME[p.gunMod] || 1);
-      color = GUN_COLOR[p.gunMod] || "#241c16";
+      if (p.startGun) {
+        const tenths = (p.weaponT * 10) | 0;
+        const whole = (tenths / 10) | 0;
+        label = "Opening " + (GUN_NAME[p.gunMod] || "gun") + " " + whole + "." + (tenths % 10);
+        frac = p.weaponT / 10;
+        color = "#241c16";
+      } else {
+        label = GUN_NAME[p.gunMod] || "Guns";
+        frac = p.weaponT / (GUN_TIME[p.gunMod] || 1);
+        color = GUN_COLOR[p.gunMod] || "#241c16";
+      }
       if (p.shieldT > 0) label += " + shield";
       if (p.overT > 0) label += " + drive";
     } else if (p.shieldT > 0) {

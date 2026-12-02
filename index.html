@@ -40,6 +40,7 @@
 
     <p id="edgeWarn" hidden>Back inside</p>
     <p id="hint" hidden></p>
+    <p id="loadoutTag" class="loadout-tag" hidden></p>
 
     <div class="instrument">
       <div class="inst-top">
@@ -91,7 +92,7 @@
         <li><b>Guns</b> already hot</li>
       </ul>
       <p id="bestTitle" class="best"></p>
-      <p class="best purse-line"><svg class="coin" viewBox="0 0 24 24" aria-hidden="true"><path fill="#e4c37a" stroke="#2a2118" stroke-width="1.6" stroke-linejoin="round" d="M12 2.4 C 16.4 1.6, 21 4.8, 21.2 9.4 C 21.6 14.2, 18.4 18.6, 14.2 19.6 C 10.6 20.6, 6.2 19.2, 4.2 15.8 C 2.2 12.2, 3.2 7.2, 6.6 4.6 C 8.2 3.2, 10 2.8, 12 2.4 Z"/><path fill="none" stroke="#2a2118" stroke-width="1.2" stroke-linecap="round" d="M8.5 12.2 C 11 9.4, 13.2 11, 16 8.6 M 9 14.4 C 12 13.2, 13.6 15.2, 16.2 13.4"/></svg><span id="purseTitle">0 coins</span></p>
+      <p class="best purse-line"><svg class="coin" viewBox="0 0 24 24" aria-hidden="true"><path fill="#e4c37a" stroke="#2a2118" stroke-width="1.6" stroke-linejoin="round" d="M12 2.4 C 16.4 1.6, 21 4.8, 21.2 9.4 C 21.6 14.2, 18.4 18.6, 14.2 19.6 C 10.6 20.6, 6.2 19.2, 4.2 15.8 C 2.2 12.2, 3.2 7.2, 6.6 4.6 C 8.2 3.2, 10 2.8, 12 2.4 Z"/><path fill="none" stroke="#2a2118" stroke-width="1.2" stroke-linecap="round" d="M8.5 12.2 C 11 9.4, 13.2 11, 16 8.6 M 9 14.4 C 12 13.2, 13.6 15.2, 16.2 13.4"/></svg><span id="purseTitle">0 coins</span><span id="qaNoteTitle" class="qa-note" hidden>QA, not saved</span></p>
       <p class="fine">Your call sign, coins, and hangar stay in this browser.</p>
     </div>
   </section>
@@ -157,7 +158,7 @@
       <header class="shop-bar">
         <button id="shopBack" class="ghost" type="button">Back</button>
         <h2>The hangar</h2>
-        <p class="coin-chip"><svg class="coin" viewBox="0 0 24 24" aria-hidden="true"><path fill="#e4c37a" stroke="#2a2118" stroke-width="1.6" stroke-linejoin="round" d="M12 2.4 C 16.4 1.6, 21 4.8, 21.2 9.4 C 21.6 14.2, 18.4 18.6, 14.2 19.6 C 10.6 20.6, 6.2 19.2, 4.2 15.8 C 2.2 12.2, 3.2 7.2, 6.6 4.6 C 8.2 3.2, 10 2.8, 12 2.4 Z"/><path fill="none" stroke="#2a2118" stroke-width="1.2" stroke-linecap="round" d="M8.5 12.2 C 11 9.4, 13.2 11, 16 8.6 M 9 14.4 C 12 13.2, 13.6 15.2, 16.2 13.4"/></svg><span id="coinCount">0</span></p>
+        <p class="coin-chip"><svg class="coin" viewBox="0 0 24 24" aria-hidden="true"><path fill="#e4c37a" stroke="#2a2118" stroke-width="1.6" stroke-linejoin="round" d="M12 2.4 C 16.4 1.6, 21 4.8, 21.2 9.4 C 21.6 14.2, 18.4 18.6, 14.2 19.6 C 10.6 20.6, 6.2 19.2, 4.2 15.8 C 2.2 12.2, 3.2 7.2, 6.6 4.6 C 8.2 3.2, 10 2.8, 12 2.4 Z"/><path fill="none" stroke="#2a2118" stroke-width="1.2" stroke-linecap="round" d="M8.5 12.2 C 11 9.4, 13.2 11, 16 8.6 M 9 14.4 C 12 13.2, 13.6 15.2, 16.2 13.4"/></svg><span id="coinCount">0</span><span id="qaNote" class="qa-note" hidden>QA, not saved</span></p>
       </header>
       <div class="shop-body">
         <div class="shop-stage">

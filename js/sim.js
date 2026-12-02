@@ -470,6 +470,7 @@ export class GameSim {
     p.burnCut = 0;
     p.gunMod = 0;
     p.weaponT = 0;
+    p.startGun = false;
     if (p.isPlayer && this.perk && this.perk !== "none") {
       const gun = this.perk === "spread" ? 1
         : this.perk === "missile" ? 2
@@ -480,6 +481,7 @@ export class GameSim {
       if (gun) {
         p.gunMod = gun;
         p.weaponT = 10;
+        p.startGun = true;
       }
     }
     p.shieldT = 0;
@@ -763,6 +765,7 @@ export class GameSim {
           p.weaponT = 0;
           p.gunMod = 0;
           p.laserOn = false;
+          p.startGun = false;
         }
       }
       if (p.shieldT > 0) {
@@ -1021,7 +1024,8 @@ export class GameSim {
     const over = p.overT > 0;
     if (p.gunMod === GUN.SPREAD && p.weaponT > 0) {
       const nose = this._aimAssist(p, p.heading);
-      for (let i = 0; i < 5; i++) this._shoot(p, nose + SPREAD[i], 660, 6, 0.5, 3.4, GUN.SPREAD);
+      const fan = p.startGun ? 1.85 : 1;
+      for (let i = 0; i < 5; i++) this._shoot(p, nose + SPREAD[i] * fan, 660, 6, 0.5, 3.4, GUN.SPREAD);
       this._arm(p, over ? 0.15 : 0.19);
     } else if (p.gunMod === GUN.FLAK && p.weaponT > 0) {
       for (let i = 0; i < 5; i++) {
@@ -1384,6 +1388,7 @@ export class GameSim {
     for (let i = 0; i < ps.length; i++) {
       const p = ps[i];
       if (!p.alive) continue;
+      if (p.startGun && p.invuln > 3.6) continue;
       for (let j = 0; j < this.crates.length; j++) {
         const c = this.crates[j];
         if (!c.active) continue;
@@ -1408,6 +1413,7 @@ export class GameSim {
       p.overT = 6.5;
       return;
     }
+    p.startGun = false;
     p.gunMod = type;
     p.weaponT = GUN_TIME[type] || 8;
     if (type === CRATE.MISSILE) p.missileCd = 0.12;

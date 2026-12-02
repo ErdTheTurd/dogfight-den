@@ -4,7 +4,7 @@
  */
 
 import { AudioBus } from "./audio.js";
-import { kitById, skinById } from "./catalog.js";
+import { kitById, perkById, skinById, trailById } from "./catalog.js";
 import { Shop } from "./hangar.js";
 import { Input } from "./input.js";
 import { Renderer } from "./render.js";
@@ -96,6 +96,8 @@ function rememberBest(score) {
 }
 
 function takeOff() {
+  if (app.phase !== "title" || app.takingOff) return;
+  app.takingOff = true;
   app.audio.resume();
   const name = cleanName($("pilot").value);
   $("pilot").value = name;
@@ -105,6 +107,8 @@ function takeOff() {
   app.aSeq = app.sim.seq;
   app.renderer.lastSeq = app.sim.seq;
   setPhase("play");
+  app.takingOff = false;
+  showLoadout();
   app.audio.takeoff();
   if (!app.hinted) {
     app.hinted = true;
@@ -115,6 +119,31 @@ function takeOff() {
       : "Cursor steers. Hold click or space to burn. S brakes.";
     app.hintUntil = performance.now() + 7000;
   }
+}
+
+function showLoadout() {
+  const el = $("loadoutTag");
+  if (!el) return;
+  const u = app.hangar.ups || {};
+  const roman = ["", "I", "II", "III"];
+  const bits = [];
+  if (u.engine) bits.push("Engine " + roman[u.engine]);
+  if (u.agility) bits.push("Agility " + roman[u.agility]);
+  if (u.armor) bits.push("Armor " + roman[u.armor]);
+  if (u.guns) bits.push("Guns " + roman[u.guns]);
+  if (u.magnet) bits.push("Magnet " + roman[u.magnet]);
+  const perk = perkById(app.hangar.perk);
+  if (perk && perk.id !== "none") bits.push(perk.name + " 10s");
+  const trail = trailById(app.hangar.trail);
+  if (trail && trail.id !== "cloth") bits.push(trail.name);
+  if (!bits.length) {
+    el.hidden = true;
+    app.loadoutUntil = 0;
+    return;
+  }
+  el.textContent = bits.join(", ");
+  el.hidden = false;
+  app.loadoutUntil = performance.now() + (app.sim.reducedMotion ? 1800 : 3400);
 }
 
 function dismissHint() {
@@ -134,6 +163,7 @@ function respawnNow() {
   app.renderer.camX = p.x;
   app.renderer.camY = p.y;
   app.respawnAt = app.sim.time;
+  showLoadout();
   if (app.phase === "dead" || app.phase === "pause") setPhase("play");
 }
 
@@ -206,6 +236,11 @@ function grantCoins(n) {
  * Earnings are kept. A spend uses the grant first.
  */
 function commitHangar() {
+  if (app.qa) {
+    app.shop.sync(app.hangar);
+    paintPurse();
+    return;
+  }
   const session = app.savedCoins + app.bonus;
   const delta = app.hangar.coins - session;
   if (delta >= 0) {
@@ -393,6 +428,11 @@ function frame(now) {
 
   if (!app.hintDone && player.kills > 0) dismissHint();
   if (app.phase === "play" && app.hintUntil && now > app.hintUntil) dismissHint();
+  if (app.loadoutUntil && now > app.loadoutUntil) {
+    app.loadoutUntil = 0;
+    const tag = $("loadoutTag");
+    if (tag) tag.hidden = true;
+  }
 
   const vig = $("vignette");
   const hurt = player.alive && player.hp < 36 && app.phase === "play";
@@ -415,7 +455,13 @@ function boot() {
   app.sim = sim;
   app.hangar = loadHangar();
   app.savedCoins = app.hangar.coins;
-  app.bonus = /(?:\?|&)qa=coins(?:&|$)/.test(location.search) ? 1000 : 0;
+  app.qa = /(?:\?|&)qa=coins(?:&|$)/.test(location.search);
+  app.bonus = app.qa ? 1000 : 0;
+  const qaOn = !app.qa;
+  const qaNote = $("qaNote");
+  const qaTitle = $("qaNoteTitle");
+  if (qaNote) qaNote.hidden = qaOn;
+  if (qaTitle) qaTitle.hidden = qaOn;
   app.hangar.coins = app.savedCoins + app.bonus;
   applyHangar(sim, app.hangar);
   app.session = new LocalSession(sim);
