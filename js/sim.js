@@ -121,7 +121,7 @@ function makePlane(id) {
     lifeKills: 0, lifeScore: 0,
     lastLifeKills: 0, lastLifeScore: 0, lastStreak: 0,
     lastKiller: "", lastKillerColor: "#241c16", lastPts: 0, deathCause: "",
-    fuel: 1, burning: false,
+    fuel: 1, burning: false, burnRamp: 0,
     gunMod: 0, weaponT: 0, shieldT: 0, shieldHp: 0, overT: 0,
     flyAt: 0,
     fireCd: 0, missileCd: 0, mineCd: 0,     flash: 0, hitFlash: 0,
@@ -444,6 +444,7 @@ export class GameSim {
     p.respawn = 0;
     p.fuel = 1;
     p.burning = false;
+    p.burnRamp = 0;
     p.gunMod = 0;
     p.weaponT = 0;
     p.shieldT = 0;
@@ -804,18 +805,22 @@ export class GameSim {
       const drain = kit ? kit.fuelDrain : 1.15;
       const fill = kit ? kit.fuelFill : 2.05;
       if (burn && p.fuel > 0.03) {
+        p.burnRamp += dt / 0.3;
+        if (p.burnRamp > 1) p.burnRamp = 1;
         p.burning = true;
         p.fuel -= dt / drain;
         if (p.fuel < 0) p.fuel = 0;
       } else {
-        p.burning = false;
+        p.burnRamp -= dt / 0.16;
+        if (p.burnRamp < 0) p.burnRamp = 0;
+        p.burning = p.burnRamp > 0.04;
         p.fuel += dt / fill;
         if (p.fuel > 1) p.fuel = 1;
       }
 
       let spd = BASE_SPEED * p.speedMul;
-      if (over) spd *= 1.28;
-      if (p.burning) spd *= 1.52;
+      if (over) spd *= 1.22;
+      spd *= 1 + 0.3 * p.burnRamp;
       if (brake) spd *= 0.38;
       p.speed = spd;
       p.x += Math.cos(p.heading) * spd * dt;
@@ -855,20 +860,33 @@ export class GameSim {
     p.edge = 0;
     p.outside = false;
     if (p.isPlayer) p.rimCue = 0;
-    if (d > WARN_R && d >= 1) {
+    const approach = WARN_R - 220;
+    if (d > approach && d >= 1) {
       const inward = Math.atan2(-p.y, -p.x);
       const err = angDiff(inward, p.heading);
-      let t = (d - WARN_R) / (ARENA_R - WARN_R);
-      if (t > 1) t = 1;
-      p.edge = t;
-      p.outside = true;
-      if (p.isPlayer) p.rimCue = 1;
-      const step = (2.2 + 1.8 * t) * dt;
-      if (err > step) p.heading += step;
-      else if (err < -step) p.heading -= step;
-      else p.heading += err;
-      if (p.heading > Math.PI) p.heading -= Math.PI * 2;
-      else if (p.heading < -Math.PI) p.heading += Math.PI * 2;
+      const nx = p.x / d;
+      const ny = p.y / d;
+      const outward = nx * Math.cos(p.heading) + ny * Math.sin(p.heading);
+      const past = d > WARN_R;
+      let t = 0;
+      if (past) {
+        t = (d - WARN_R) / (ARENA_R - WARN_R);
+        if (t > 1) t = 1;
+        p.edge = t;
+        p.outside = true;
+        if (p.isPlayer) p.rimCue = 1;
+      }
+      if (past || (outward > 0.2 && p.burnRamp > 0.12)) {
+        let rate = past ? 2.4 + 2.0 * t : 1.5 * ((d - approach) / 220);
+        if (outward > 0.15) rate += 3.1 * outward;
+        if (p.burnRamp > 0.15 && outward > 0.1) rate += 2.2 * p.burnRamp;
+        const step = rate * dt;
+        if (err > step) p.heading += step;
+        else if (err < -step) p.heading -= step;
+        else p.heading += err;
+        if (p.heading > Math.PI) p.heading -= Math.PI * 2;
+        else if (p.heading < -Math.PI) p.heading += Math.PI * 2;
+      }
     }
     const limit = ARENA_R - 16;
     d = Math.hypot(p.x, p.y);
