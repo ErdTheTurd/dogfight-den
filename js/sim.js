@@ -20,6 +20,7 @@ import {
   TURN_MUL,
   WARN_R,
 } from "./content.js";
+import { upgradeStats } from "./catalog.js";
 import { angDiff, clamp, mulberry32 } from "./math.js";
 
 export { ARENA_R, WARN_R };
@@ -231,9 +232,18 @@ export class GameSim {
     this._paintPlayer();
   }
 
-  applyLoadout(skin, kit) {
+  applyLoadout(skin, kit, extra) {
     this.skin = skin || null;
     this.kit = kit || null;
+    const stats = upgradeStats(extra && extra.ups);
+    this.speedBonus = stats.speedMul;
+    this.turnBonus = stats.turnMul;
+    this.hpBonus = stats.hpMul;
+    this.fireBonus = stats.fireMul;
+    this.dmgBonus = stats.dmgMul;
+    this.magnetR = stats.magnet;
+    this.perk = extra && extra.perk ? extra.perk : "none";
+    this.trailStyle = extra && extra.trail ? extra.trail : "cloth";
     this._paintPlayer();
   }
 
@@ -246,6 +256,7 @@ export class GameSim {
     you.trim = skin.trim;
     you.mark = skin.mark | 0;
     you.trailInk = skin.trail || "";
+    you.trailStyle = this.trailStyle || "cloth";
   }
 
   _scatterClouds() {
@@ -446,7 +457,9 @@ export class GameSim {
     p.angVel = 0;
     p.bank = 0;
     p.speed = BASE_SPEED;
-    p.maxHp = p.isPlayer && this.kit ? this.kit.hp : PLANE_HP;
+    let hp = p.isPlayer && this.kit ? this.kit.hp : PLANE_HP;
+    if (p.isPlayer) hp = Math.round(hp * (this.hpBonus || 1));
+    p.maxHp = hp;
     p.hp = p.maxHp;
     p.alive = true;
     p.invuln = invuln == null ? 1.6 : invuln;
@@ -457,6 +470,18 @@ export class GameSim {
     p.burnCut = 0;
     p.gunMod = 0;
     p.weaponT = 0;
+    if (p.isPlayer && this.perk && this.perk !== "none") {
+      const gun = this.perk === "spread" ? 1
+        : this.perk === "missile" ? 2
+        : this.perk === "laser" ? 3
+        : this.perk === "flak" ? 4
+        : this.perk === "mine" ? 5
+        : 0;
+      if (gun) {
+        p.gunMod = gun;
+        p.weaponT = 10;
+      }
+    }
     p.shieldT = 0;
     p.shieldHp = 0;
     p.overT = 0;
@@ -797,7 +822,7 @@ export class GameSim {
 
       const over = p.overT > 0;
       const kit = p.isPlayer ? this.kit : null;
-      const maxAV = MAX_AV * p.turnMul * (kit ? kit.turnMul : 1) * (over ? 1.1 : 1) * (brake ? 1.75 * (kit ? kit.brakeMul : 1) : 1);
+      const maxAV = MAX_AV * p.turnMul * (kit ? kit.turnMul : 1) * (p.isPlayer ? (this.turnBonus || 1) : 1) * (over ? 1.1 : 1) * (brake ? 1.75 * (kit ? kit.brakeMul : 1) : 1);
       const idleStick = steer > -0.04 && steer < 0.04;
       if (idleStick) {
         const settle = 28 * dt;
@@ -842,7 +867,7 @@ export class GameSim {
         if (p.fuel > 1) p.fuel = 1;
       }
 
-      let spd = BASE_SPEED * p.speedMul;
+      let spd = BASE_SPEED * p.speedMul * (p.isPlayer ? (this.speedBonus || 1) : 1);
       if (over) spd *= 1.22;
       spd *= 1 + 0.3 * p.burnRamp;
       if (p.isPlayer && this._chaseCap > 0 && spd > this._chaseCap) spd = this._chaseCap;
@@ -1014,6 +1039,7 @@ export class GameSim {
 
   _arm(p, cd) {
     if (p.isPlayer && this.kit) cd *= this.kit.fireMul;
+    if (p.isPlayer && this.fireBonus) cd *= this.fireBonus;
     p.fireCd = cd;
   }
 
@@ -1053,7 +1079,7 @@ export class GameSim {
     b.vx = c * speed + Math.cos(p.heading) * p.speed * inherit;
     b.vy = s * speed + Math.sin(p.heading) * p.speed * inherit;
     b.life = life;
-    b.dmg = dmg;
+    b.dmg = p.isPlayer && this.dmgBonus ? dmg * this.dmgBonus : dmg;
     b.r = r;
     b.owner = p.id;
     b.kind = kind;
@@ -1363,7 +1389,8 @@ export class GameSim {
         if (!c.active) continue;
         const dx = c.x - p.x;
         const dy = c.y - p.y;
-        if (dx * dx + dy * dy > 40 * 40) continue;
+        const reach = p.isPlayer ? (this.magnetR || 40) : 40;
+        if (dx * dx + dy * dy > reach * reach) continue;
         this._applyCrate(p, c.type);
         c.active = false;
         this.emit(EV_PICKUP, p.x, p.y, p.id, c.type, 0);

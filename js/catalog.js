@@ -81,6 +81,50 @@ export const SKINS = [
     mark: 1,
     trail: "rgba(244,239,228,0.62)",
   },
+  {
+    id: "gull",
+    name: "Salt Gull",
+    price: 260,
+    blurb: "Sailcloth white, ink along the bill, a gull scratched on the nose.",
+    color: "#efe4cf",
+    accent: "#f7f1e4",
+    trim: "#2a2118",
+    mark: 2,
+    trail: "rgba(90,78,62,0.4)",
+  },
+  {
+    id: "jay",
+    name: "Copper Jay",
+    price: 300,
+    blurb: "Beaten copper and a cream eye. The nose carries a small jay.",
+    color: "#8d4a32",
+    accent: "#f3e6d4",
+    trim: "#3a2418",
+    mark: 3,
+    trail: "rgba(122,62,40,0.5)",
+  },
+  {
+    id: "wren",
+    name: "Hedge Wren",
+    price: 340,
+    blurb: "Olive from the hedge, a pale stripe, a leaf on the cowl.",
+    color: "#3d4a28",
+    accent: "#e4ecd4",
+    trim: "#1c2414",
+    mark: 5,
+    trail: "rgba(48,62,32,0.5)",
+  },
+  {
+    id: "bone",
+    name: "Bone Bill",
+    price: 380,
+    blurb: "Old bone and rust. The bill is the colour of a dried field.",
+    color: "#d7c4a4",
+    accent: "#f6edd9",
+    trim: "#7a341c",
+    mark: 0,
+    trail: "rgba(122,52,28,0.4)",
+  },
 ];
 
 export const KITS = [
@@ -185,3 +229,155 @@ export const KIT_FILL = {
   quick: "#2a2118",
   quilt: "#e7d3b0",
 };
+
+/** Three bought steps each. About six percent a step. */
+export const UPGRADES = [
+  {
+    id: "engine",
+    name: "Engine",
+    blurb: "A little more cruise and a little more burn. Six percent a step.",
+    prices: [50, 110, 190],
+  },
+  {
+    id: "agility",
+    name: "Agility",
+    blurb: "The wings answer a little sooner. Six percent a step.",
+    prices: [50, 110, 190],
+  },
+  {
+    id: "armor",
+    name: "Armor",
+    blurb: "More cloth on the frame, from the next life. Six percent a step.",
+    prices: [55, 120, 200],
+  },
+  {
+    id: "guns",
+    name: "Guns",
+    blurb: "A shorter pause and a slightly heavier bullet. Five to six percent a step.",
+    prices: [60, 130, 210],
+  },
+  {
+    id: "magnet",
+    name: "Magnet",
+    blurb: "Crates pull in from a little farther off. Eight percent a step.",
+    prices: [45, 100, 170],
+  },
+];
+
+export const TRAILS = [
+  {
+    id: "cloth",
+    name: "Cloth smoke",
+    price: 0,
+    blurb: "The trail that belongs to the paint. Ink, paper, or the livery's own colour.",
+  },
+  {
+    id: "chalk",
+    name: "Chalk dust",
+    price: 90,
+    blurb: "A pale chalk line, as if the plane dragged a stick across the chart.",
+  },
+  {
+    id: "rust",
+    name: "Rust thread",
+    price: 140,
+    blurb: "A broken rust thread. Short dashes, the colour of the rim.",
+  },
+];
+
+export const PERKS = [
+  {
+    id: "none",
+    name: "Bare guns",
+    price: 0,
+    blurb: "You start on the plain gun. Crates still change it later.",
+    gun: 0,
+  },
+  {
+    id: "spread",
+    name: "Opening spread",
+    price: 70,
+    blurb: "The first ten seconds are the wide gun.",
+    gun: 1,
+  },
+  {
+    id: "missile",
+    name: "Opening rockets",
+    price: 110,
+    blurb: "The first ten seconds carry the short rockets.",
+    gun: 2,
+  },
+  {
+    id: "laser",
+    name: "Opening lance",
+    price: 130,
+    blurb: "The first ten seconds are the lance.",
+    gun: 3,
+  },
+  {
+    id: "flak",
+    name: "Opening flak",
+    price: 90,
+    blurb: "The first ten seconds throw flak.",
+    gun: 4,
+  },
+  {
+    id: "mine",
+    name: "Opening mines",
+    price: 80,
+    blurb: "The first ten seconds drop mines.",
+    gun: 5,
+  },
+];
+
+const upMap = Object.create(null);
+const trailMap = Object.create(null);
+const perkMap = Object.create(null);
+for (let i = 0; i < UPGRADES.length; i++) upMap[UPGRADES[i].id] = UPGRADES[i];
+for (let i = 0; i < TRAILS.length; i++) trailMap[TRAILS[i].id] = TRAILS[i];
+for (let i = 0; i < PERKS.length; i++) perkMap[PERKS[i].id] = PERKS[i];
+
+export function upById(id) {
+  return upMap[id] || UPGRADES[0];
+}
+
+export function trailById(id) {
+  return trailMap[id] || TRAILS[0];
+}
+
+export function perkById(id) {
+  return perkMap[id] || PERKS[0];
+}
+
+export function isTrail(id) {
+  return !!trailMap[id];
+}
+
+export function isPerk(id) {
+  return !!perkMap[id];
+}
+
+export function emptyUps() {
+  return { engine: 0, agility: 0, armor: 0, guns: 0, magnet: 0 };
+}
+
+export function upgradeStats(ups) {
+  const src = ups || emptyUps();
+  const tier = (id) => {
+    const n = src[id] | 0;
+    return n < 0 ? 0 : n > 3 ? 3 : n;
+  };
+  const engine = tier("engine");
+  const agility = tier("agility");
+  const armor = tier("armor");
+  const guns = tier("guns");
+  const magnet = tier("magnet");
+  return {
+    speedMul: 1 + 0.06 * engine,
+    turnMul: 1 + 0.06 * agility,
+    hpMul: 1 + 0.06 * armor,
+    fireMul: 1 - 0.05 * guns,
+    dmgMul: 1 + 0.06 * guns,
+    magnet: 40 * (1 + 0.08 * magnet),
+  };
+}

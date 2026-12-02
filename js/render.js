@@ -84,8 +84,8 @@ export class Renderer {
       this.canvas.width = pw;
       this.canvas.height = ph;
     }
-    // Shorter side shows ~1550 world units, about 2.2× the old 700-unit view.
-    const span = 1550;
+    // Shorter side shows about 1200 world units.
+    const span = 1200;
     let zoom = Math.min(w, h) / span;
     if (zoom < 0.24) zoom = 0.24;
     if (zoom > 0.62) zoom = 0.62;
@@ -501,11 +501,16 @@ export class Renderer {
     }
     if (p.burning) ctx.strokeStyle = this.reduced ? "rgba(194,69,45,0.45)" : "rgba(194,69,45,0.72)";
     else if (p.overT > 0) ctx.strokeStyle = "rgba(179,106,18,0.55)";
+    else if (p.trailStyle === "chalk") ctx.strokeStyle = "rgba(246,239,226,0.9)";
+    else if (p.trailStyle === "rust") ctx.strokeStyle = "rgba(122,52,28,0.8)";
     else if (p.trailInk) ctx.strokeStyle = p.trailInk;
     else ctx.strokeStyle = "rgba(42,33,24,0.28)";
     const ramp = p.burnRamp > 0 ? p.burnRamp : p.burning ? 1 : 0;
     ctx.lineWidth = 1.7 + (this.reduced ? 0.8 : 2.2) * ramp;
+    if (!p.burning && p.trailStyle === "chalk") ctx.lineWidth += 2.4;
+    if (!p.burning && p.trailStyle === "rust") ctx.setLineDash([8, 6]);
     ctx.stroke();
+    ctx.setLineDash([]);
   }
 
   paintPlane(ctx, p, x, y, h, alpha, time) {

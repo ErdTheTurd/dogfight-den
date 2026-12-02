@@ -2,7 +2,21 @@
  * The hangar screen. Preview, buy, and equip. Persistence lives in store.js.
  */
 
-import { KIT_FILL, KIT_ICON, KITS, PLANE_ICON, SKINS, kitById, skinById } from "./catalog.js";
+import {
+  KIT_FILL,
+  KIT_ICON,
+  KITS,
+  PERKS,
+  PLANE_ICON,
+  SKINS,
+  TRAILS,
+  UPGRADES,
+  kitById,
+  perkById,
+  skinById,
+  trailById,
+  upById,
+} from "./catalog.js";
 import { paintInkPlane } from "./ink.js";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -43,6 +57,7 @@ export class Shop {
     this.reduced = !!opts.reduced;
     this.kind = "skin";
     this.sel = this.state.skin;
+    this.tab = "skin";
     this.raf = 0;
     this.plane = {
       id: 7,
@@ -62,7 +77,44 @@ export class Shop {
     this.rows = Object.create(null);
     this.build(el("skinList"), SKINS, "skin");
     this.build(el("kitList"), KITS, "kit");
+    this.build(el("trailList"), TRAILS, "trail");
+    this.build(el("perkList"), PERKS, "perk");
+    this.buildUps();
+    const tabs = el("shopTabs");
+    if (tabs) {
+      const buttons = tabs.querySelectorAll("button");
+      for (let i = 0; i < buttons.length; i++) {
+        buttons[i].addEventListener("click", () => this.showTab(buttons[i].dataset.tab));
+      }
+    }
     el("shopAct").addEventListener("click", () => this.act());
+    this.showTab("skin");
+  }
+
+  showTab(tab) {
+    this.tab = tab || "skin";
+    this.kind = this.tab;
+    const buttons = el("shopTabs") ? el("shopTabs").querySelectorAll("button") : [];
+    for (let i = 0; i < buttons.length; i++) {
+      buttons[i].classList.toggle("on", buttons[i].dataset.tab === this.tab);
+    }
+    const panes = {
+      skin: el("skinList"),
+      kit: el("kitPane"),
+      up: el("upList"),
+      trail: el("trailList"),
+      perk: el("perkList"),
+    };
+    const keys = ["skin", "kit", "up", "trail", "perk"];
+    for (let i = 0; i < keys.length; i++) {
+      const node = panes[keys[i]];
+      if (node) node.hidden = keys[i] !== this.tab;
+    }
+    if (this.tab === "skin") this.sel = this.state.skin;
+    else if (this.tab === "kit") this.sel = this.state.kit;
+    else if (this.tab === "trail") this.sel = this.state.trail || "cloth";
+    else if (this.tab === "perk") this.sel = this.state.perk || "none";
+    else if (this.tab === "up") this.sel = this.sel && upById(this.sel) ? this.sel : "engine";
     this.refresh();
   }
 
@@ -99,6 +151,35 @@ export class Shop {
     }
   }
 
+  buildUps() {
+    const root = el("upList");
+    if (!root) return;
+    for (let i = 0; i < UPGRADES.length; i++) {
+      const item = UPGRADES[i];
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "item";
+      btn.dataset.kind = "up";
+      btn.dataset.id = item.id;
+      const chip = icon(PLANE_ICON, "#c2452d");
+      const name = document.createElement("span");
+      name.className = "item-name";
+      name.textContent = item.name;
+      const price = document.createElement("span");
+      price.className = "item-price";
+      btn.appendChild(chip);
+      btn.appendChild(name);
+      btn.appendChild(price);
+      btn.addEventListener("click", () => {
+        this.kind = "up";
+        this.sel = item.id;
+        this.refresh();
+      });
+      root.appendChild(btn);
+      this.rows["up:" + item.id] = { btn, price, name };
+    }
+  }
+
   setReduced(reduced) {
     this.reduced = !!reduced;
   }
@@ -109,9 +190,7 @@ export class Shop {
   }
 
   open() {
-    if (this.kind === "skin" && this.state.skins.indexOf(this.sel) < 0) this.sel = this.state.skin;
-    if (this.kind === "kit" && this.state.kits.indexOf(this.sel) < 0) this.sel = this.state.kit;
-    this.refresh();
+    this.showTab(this.tab || "skin");
     this.stop();
     const loop = (now) => {
       this.draw(now);
@@ -130,42 +209,68 @@ export class Shop {
   }
 
   selected() {
-    return this.kind === "kit" ? kitById(this.sel) : skinById(this.sel);
+    if (this.kind === "kit") return kitById(this.sel);
+    if (this.kind === "trail") return trailById(this.sel);
+    if (this.kind === "perk") return perkById(this.sel);
+    if (this.kind === "up") return upById(this.sel);
+    return skinById(this.sel);
   }
 
-  owned(item) {
-    const list = this.kind === "kit" ? this.state.kits : this.state.skins;
-    return list.indexOf(item.id) >= 0;
+  listFor(kind) {
+    if (kind === "kit") return this.state.kits;
+    if (kind === "trail") return this.state.trails || ["cloth"];
+    if (kind === "perk") return this.state.perks || ["none"];
+    return this.state.skins;
   }
 
-  equipped(item) {
-    return this.kind === "kit" ? this.state.kit === item.id : this.state.skin === item.id;
+  equippedId(kind) {
+    if (kind === "kit") return this.state.kit;
+    if (kind === "trail") return this.state.trail || "cloth";
+    if (kind === "perk") return this.state.perk || "none";
+    return this.state.skin;
   }
 
   refresh() {
     const state = this.state;
     const coin = el("coinCount");
     if (coin) coin.textContent = String(state.coins);
-    const skins = SKINS;
-    const kits = KITS;
-    for (let i = 0; i < skins.length; i++) this.paintRow("skin", skins[i], state.skin);
-    for (let i = 0; i < kits.length; i++) this.paintRow("kit", kits[i], state.kit);
+    for (let i = 0; i < SKINS.length; i++) this.paintRow("skin", SKINS[i], state.skin);
+    for (let i = 0; i < KITS.length; i++) this.paintRow("kit", KITS[i], state.kit);
+    for (let i = 0; i < TRAILS.length; i++) this.paintRow("trail", TRAILS[i], state.trail || "cloth");
+    for (let i = 0; i < PERKS.length; i++) this.paintRow("perk", PERKS[i], state.perk || "none");
+    for (let i = 0; i < UPGRADES.length; i++) this.paintUp(UPGRADES[i]);
     const item = this.selected();
     el("shopName").textContent = item.name;
-    el("shopBlurb").textContent = item.blurb;
     const act = el("shopAct");
-    const have = this.owned(item);
-    const on = this.equipped(item);
-    if (!have) {
-      const short = state.coins < item.price;
-      act.disabled = short;
-      act.textContent = short ? "Need " + (item.price - state.coins) + " more" : "Buy for " + item.price;
-    } else if (on) {
-      act.disabled = true;
-      act.textContent = "On the plane";
+    if (this.kind === "up") {
+      const tier = (state.ups && state.ups[item.id]) || 0;
+      const next = tier < 3 ? item.prices[tier] : 0;
+      el("shopBlurb").textContent = item.blurb + " Step " + tier + " of 3.";
+      if (tier >= 3) {
+        act.disabled = true;
+        act.textContent = "Fully fitted";
+      } else if (state.coins < next) {
+        act.disabled = true;
+        act.textContent = "Need " + (next - state.coins) + " more";
+      } else {
+        act.disabled = false;
+        act.textContent = "Buy step " + (tier + 1) + " for " + next;
+      }
     } else {
-      act.disabled = false;
-      act.textContent = "Equip";
+      el("shopBlurb").textContent = item.blurb;
+      const have = this.listFor(this.kind).indexOf(item.id) >= 0;
+      const on = this.equippedId(this.kind) === item.id;
+      if (!have) {
+        const short = state.coins < item.price;
+        act.disabled = short;
+        act.textContent = short ? "Need " + (item.price - state.coins) + " more" : "Buy for " + item.price;
+      } else if (on) {
+        act.disabled = true;
+        act.textContent = "On the plane";
+      } else {
+        act.disabled = false;
+        act.textContent = "Equip";
+      }
     }
     this.applyPreview(item);
   }
@@ -173,39 +278,55 @@ export class Shop {
   paintRow(kind, item, equippedId) {
     const row = this.rows[kind + ":" + item.id];
     if (!row) return;
-    const owned = (kind === "kit" ? this.state.kits : this.state.skins).indexOf(item.id) >= 0;
+    const owned = this.listFor(kind).indexOf(item.id) >= 0;
     row.btn.classList.toggle("on", item.id === equippedId);
     row.btn.classList.toggle("sel", this.kind === kind && this.sel === item.id);
     row.price.textContent = item.id === equippedId ? "On" : owned ? "Yours" : String(item.price);
   }
 
+  paintUp(item) {
+    const row = this.rows["up:" + item.id];
+    if (!row) return;
+    const tier = (this.state.ups && this.state.ups[item.id]) || 0;
+    row.btn.classList.toggle("on", tier > 0);
+    row.btn.classList.toggle("sel", this.kind === "up" && this.sel === item.id);
+    row.price.textContent = tier >= 3 ? "Full" : "Step " + tier;
+  }
+
   applyPreview(item) {
     const p = this.plane;
-    if (this.kind === "skin") {
-      p.color = item.color;
-      p.accent = item.accent;
-      p.trim = item.trim;
-      p.mark = item.mark;
-    } else {
-      const skin = skinById(this.state.skin);
-      p.color = skin.color;
-      p.accent = skin.accent;
-      p.trim = skin.trim;
-      p.mark = skin.mark;
-    }
+    const skin = this.kind === "skin" ? item : skinById(this.state.skin);
+    p.color = skin.color;
+    p.accent = skin.accent;
+    p.trim = skin.trim;
+    p.mark = skin.mark;
+    p.trailStyle = this.kind === "trail" ? item.id : (this.state.trail || "cloth");
   }
 
   act() {
     const item = this.selected();
     const state = this.state;
-    const have = this.owned(item);
-    if (!have) {
+    if (this.kind === "up") {
+      if (!state.ups) state.ups = { engine: 0, agility: 0, armor: 0, guns: 0, magnet: 0 };
+      const tier = state.ups[item.id] || 0;
+      if (tier >= 3) return;
+      const price = item.prices[tier];
+      if (state.coins < price) return;
+      state.coins -= price;
+      state.ups[item.id] = tier + 1;
+      this.onChange(state);
+      this.refresh();
+      return;
+    }
+    const list = this.listFor(this.kind);
+    if (list.indexOf(item.id) < 0) {
       if (state.coins < item.price) return;
       state.coins -= item.price;
-      if (this.kind === "kit") state.kits.push(item.id);
-      else state.skins.push(item.id);
+      list.push(item.id);
     }
     if (this.kind === "kit") state.kit = item.id;
+    else if (this.kind === "trail") state.trail = item.id;
+    else if (this.kind === "perk") state.perk = item.id;
     else state.skin = item.id;
     this.onChange(state);
     this.refresh();
@@ -239,6 +360,7 @@ export class Shop {
     const t = now * 0.001;
     const p = this.plane;
     const kitDemo = this.kind === "kit" ? this.sel : "";
+    const trail = this.kind === "trail" ? this.sel : (this.state.trail || "cloth");
     p.burning = !this.reduced && kitDemo === "tank";
     p.overT = 0;
     p.flash = !this.reduced && kitDemo === "quick" && Math.sin(t * 16) > 0.2 ? 0.05 : 0;
@@ -247,6 +369,14 @@ export class Shop {
     else p.bank = Math.sin(t * 0.7) * 0.35;
     ctx.save();
     ctx.translate(w * 0.5, h * 0.56);
+    ctx.strokeStyle = trail === "chalk" ? "rgba(246,239,226,0.95)" : trail === "rust" ? "rgba(122,52,28,0.85)" : "rgba(42,33,24,0.35)";
+    ctx.lineWidth = trail === "chalk" ? 5 : 2.2;
+    if (trail === "rust") ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.moveTo(-70, 18);
+    ctx.quadraticCurveTo(-20, 8, 10, 0);
+    ctx.stroke();
+    ctx.setLineDash([]);
     const s = Math.min(w, h) / 70;
     ctx.scale(s, s);
     ctx.rotate(this.reduced ? -0.2 : Math.sin(t * 0.45) * 0.4);

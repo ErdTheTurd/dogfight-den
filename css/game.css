@@ -663,6 +663,28 @@ input[type="text"], input:not([type]) {
 
 .shop-lists h3:first-child { margin-top: 0; }
 
+.shop-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.shop-tabs button {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-family: var(--cond);
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.shop-tabs button.on {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
 .item-list {
   display: flex;
   flex-direction: column;

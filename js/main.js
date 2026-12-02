@@ -177,6 +177,14 @@ function paintPurse() {
   $("purseDead").textContent = "Purse " + n;
 }
 
+function applyHangar(sim, state) {
+  sim.applyLoadout(skinById(state.skin), kitById(state.kit), {
+    ups: state.ups,
+    trail: state.trail,
+    perk: state.perk,
+  });
+}
+
 function coinsForKill(streak) {
   const s = streak < 1 ? 1 : streak > 6 ? 6 : streak;
   let n = 20;
@@ -218,6 +226,11 @@ function commitHangar() {
     kits: app.hangar.kits,
     skin: app.hangar.skin,
     kit: app.hangar.kit,
+    ups: app.hangar.ups,
+    trails: app.hangar.trails,
+    trail: app.hangar.trail,
+    perks: app.hangar.perks,
+    perk: app.hangar.perk,
   });
   app.savedCoins = clean.coins;
   app.hangar.v = clean.v;
@@ -225,6 +238,11 @@ function commitHangar() {
   app.hangar.kits = clean.kits;
   app.hangar.skin = clean.skin;
   app.hangar.kit = clean.kit;
+  app.hangar.ups = clean.ups;
+  app.hangar.trails = clean.trails;
+  app.hangar.trail = clean.trail;
+  app.hangar.perks = clean.perks;
+  app.hangar.perk = clean.perk;
   app.hangar.coins = app.savedCoins + app.bonus;
   app.shop.sync(app.hangar);
   paintPurse();
@@ -399,7 +417,7 @@ function boot() {
   app.savedCoins = app.hangar.coins;
   app.bonus = /(?:\?|&)qa=coins(?:&|$)/.test(location.search) ? 1000 : 0;
   app.hangar.coins = app.savedCoins + app.bonus;
-  sim.applyLoadout(skinById(app.hangar.skin), kitById(app.hangar.kit));
+  applyHangar(sim, app.hangar);
   app.session = new LocalSession(sim);
   app.renderer = new Renderer(canvas, sim);
   app.input = new Input(canvas, $("burn"), $("brake"));
@@ -411,7 +429,7 @@ function boot() {
     reduced: motion.matches,
     onChange() {
       commitHangar();
-      app.sim.applyLoadout(skinById(app.hangar.skin), kitById(app.hangar.kit));
+      applyHangar(app.sim, app.hangar);
     },
   });
   app.air = 0;

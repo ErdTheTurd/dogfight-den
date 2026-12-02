@@ -365,6 +365,44 @@ for (let n = 0; n < 50; n++) {
 }
 if (respawnCards !== 50) throw new Error("death cards " + respawnCards);
 
+const boosted = new GameSim(77);
+boosted.applyLoadout(
+  { color: "#c2452d", accent: "#f6edd9", trim: "#241c16", mark: 0, trail: "rgba(42,33,24,0.4)" },
+  { hp: 110, fireMul: 1, fuelDrain: 1.15, fuelFill: 2.05, brakeMul: 1, turnMul: 1 },
+  { ups: { engine: 3, agility: 3, armor: 3, guns: 3, magnet: 3 }, trail: "chalk", perk: "spread" }
+);
+boosted.startSortie("Boost");
+const ace = boosted.player;
+boosted.step(1 / 60, {
+  pointer: "none",
+  usePointer: false,
+  mouseActive: false,
+  aimX: 0,
+  aimY: 0,
+  turn: 0,
+  burn: false,
+  brake: false,
+});
+if (ace.speed < 460 * 1.15) throw new Error("engine upgrade " + ace.speed);
+if (ace.maxHp < 110 * 1.15) throw new Error("armor upgrade " + ace.maxHp);
+if (ace.gunMod !== 1 || ace.weaponT < 9) throw new Error("start weapon missing");
+if (ace.trailStyle !== "chalk") throw new Error("contrail style");
+if (boosted.magnetR < 48) throw new Error("magnet " + boosted.magnetR);
+if (boosted.dmgBonus < 1.15 || boosted.fireBonus > 0.9) throw new Error("guns upgrade");
+for (let i = 0; i < 24; i++) {
+  boosted.step(1 / 60, {
+    pointer: "keys",
+    usePointer: false,
+    mouseActive: false,
+    aimX: 0,
+    aimY: 0,
+    turn: 1,
+    burn: false,
+    brake: false,
+  });
+}
+if (ace.angVel < 3.5) throw new Error("agility upgrade " + ace.angVel);
+
 console.log("smoke ok", {
   titleKills,
   playerDeaths: player.deaths,
