@@ -360,6 +360,7 @@ export class GameSim {
     p.laserLen = 0;
     p.hidden = false;
     p.edge = 0;
+    p.rimCue = 0;
     p.ramCd = 0.4;
     p.dodgeT = 0;
     p.dodgeCd = 0.3;
@@ -382,10 +383,11 @@ export class GameSim {
   }
 
   difficulty() {
-    if (!this.started) return 0.3;
-    const s = Math.min(1, this.player.score / 2400);
-    const t = Math.min(1, this.combatTime / 130);
-    return Math.min(1, 0.18 + s * 0.55 + t * 0.42);
+    if (!this.started) return 0.34;
+    const s = Math.min(1, this.player.score / 1100);
+    const streak = Math.min(1, this.player.streak / 4);
+    const t = Math.min(1, this.combatTime / 75);
+    return Math.min(1, 0.4 + s * 0.3 + t * 0.22 + streak * 0.2);
   }
 
   step(dt, input) {
@@ -475,9 +477,8 @@ export class GameSim {
     victim.burning = false;
     victim.deathCause = cause || "gun";
     if (victim.isPlayer) {
-      const full = this.reducedMotion ? 2.2 : 4.1;
-      victim.respawn = full;
-      victim.flyAt = full - (this.reducedMotion ? 0.45 : 0.65);
+      victim.respawn = this.reducedMotion ? 0.4 : 0.7;
+      victim.flyAt = 0;
     } else {
       victim.respawn = 0.85;
       victim.flyAt = 0;
@@ -607,8 +608,13 @@ export class GameSim {
       const p = ps[i];
       if (!p.joined) continue;
       if (!p.alive) {
-        p.respawn -= dt;
-        if (p.respawn <= 0) this.spawnPlane(p, p.isPlayer ? 2.3 : 1.05);
+        if (p.isPlayer) {
+          if (p.respawn > 0) p.respawn -= dt;
+          if (p.respawn < 0) p.respawn = 0;
+        } else {
+          p.respawn -= dt;
+          if (p.respawn <= 0) this.spawnPlane(p, 1.05);
+        }
         continue;
       }
       p.px = p.x;
@@ -643,26 +649,21 @@ export class GameSim {
         if (input) {
           burn = !!input.burn;
           brake = !!input.brake;
-          if (input.usePointer) {
+          if (input.pointer === "touch" || input.pointer === "mouse") {
             const dx = input.aimX - p.x;
             const dy = input.aimY - p.y;
-            if (dx * dx + dy * dy > 36 * 36) {
+            if (dx * dx + dy * dy > 48 * 48) {
               const desired = Math.atan2(dy, dx);
-              steer = clamp(angDiff(desired, p.heading) / 0.3, -1, 1);
+              const err = angDiff(desired, p.heading);
+              const meaningful = err > 0.22 || err < -0.22;
+              if (input.pointer === "touch" || input.mouseActive || meaningful) {
+                steer = clamp(err / 0.3, -1, 1);
+              }
             }
-          } else {
+          } else if (input.pointer === "keys") {
             steer = input.turn || 0;
             if (steer > 1) steer = 1;
             else if (steer < -1) steer = -1;
-          }
-          const rim = Math.hypot(p.x, p.y);
-          if (rim > WARN_R - 200) {
-            const inward = Math.atan2(-p.y, -p.x);
-            const pull = clamp((rim - (WARN_R - 200)) / 80, 0, 1);
-            const back = clamp(angDiff(inward, p.heading) / 0.18, -1, 1);
-            steer = steer * (1 - pull) + back * pull;
-            if (pull > 0.4) brake = true;
-            p.rimCue = pull;
           }
         }
       } else {
@@ -674,15 +675,26 @@ export class GameSim {
 
       const over = p.overT > 0;
       const maxAV = MAX_AV * p.turnMul * (over ? 1.1 : 1) * (brake ? 1.62 : 1);
-      const targetAV = steer * maxAV;
-      const delta = targetAV - p.angVel;
-      const step = AV_ACCEL * (brake ? 1.85 : 1) * dt;
-      p.angVel += clamp(delta, -step, step);
+      const idleStick = steer > -0.04 && steer < 0.04;
+      if (idleStick) {
+        const settle = 28 * dt;
+        if (p.angVel > settle) p.angVel -= settle;
+        else if (p.angVel < -settle) p.angVel += settle;
+        else p.angVel = 0;
+        p.bank *= Math.exp(-dt / 0.05);
+        if (p.bank > -0.02 && p.bank < 0.02) p.bank = 0;
+      } else {
+        const targetAV = steer * maxAV;
+        const delta = targetAV - p.angVel;
+        const step = AV_ACCEL * (brake ? 1.85 : 1) * dt;
+        p.angVel += clamp(delta, -step, step);
+        const bankTarget = clamp(p.angVel / MAX_AV, -1, 1);
+        const bankK = 1 - Math.exp(-dt / 0.08);
+        p.bank += (bankTarget - p.bank) * bankK;
+      }
       p.heading += p.angVel * dt;
       if (p.heading > Math.PI) p.heading -= Math.PI * 2;
       else if (p.heading < -Math.PI) p.heading += Math.PI * 2;
-      const bankTarget = clamp(p.angVel / MAX_AV, -1, 1);
-      p.bank += (bankTarget - p.bank) * Math.min(1, dt * 18);
 
       if (burn && p.fuel > 0.03) {
         p.burning = true;
@@ -735,23 +747,18 @@ export class GameSim {
   _bounds(p, dt) {
     const d = Math.hypot(p.x, p.y);
     p.edge = 0;
+    if (p.isPlayer) p.rimCue = 0;
     if (d <= WARN_R || d < 1) return;
     const nx = p.x / d;
     const ny = p.y / d;
     const t = (d - WARN_R) / (ARENA_R - WARN_R);
     p.edge = t > 1 ? 1 : t;
-    const vx = Math.cos(p.heading) * p.speed;
-    const vy = Math.sin(p.heading) * p.speed;
-    const radial = vx * nx + vy * ny;
-    if (radial > 0) {
-      p.x -= nx * radial * dt;
-      p.y -= ny * radial * dt;
-    }
-    const shove = (70 + 280 * p.edge) * dt;
-    p.x -= nx * shove;
-    p.y -= ny * shove;
+    if (p.isPlayer) p.rimCue = 1;
+    const nudge = (36 + 80 * p.edge * p.edge) * dt;
+    p.x -= nx * nudge;
+    p.y -= ny * nudge;
     const d2 = Math.hypot(p.x, p.y);
-    const limit = ARENA_R - 16;
+    const limit = ARENA_R - 10;
     if (d2 > limit) {
       const s = limit / d2;
       p.x *= s;

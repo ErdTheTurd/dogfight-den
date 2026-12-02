@@ -50,11 +50,23 @@ if (player.hp !== before - 30) throw new Error("hurt did not apply");
 sim.hurt(player, 500, sim.planes[1].id, player.x, player.y, "gun", true);
 if (player.alive) throw new Error("player should be dead");
 if (sim.planes[1].kills < 1) throw new Error("killer was not credited");
+if (sim.planes[1].score < 100) throw new Error("kill did not add score");
 if (!player.lastKiller) throw new Error("missing killer name");
 
-const respawnAt = sim.time + 5;
-while (!player.alive && sim.time < respawnAt) sim.step(1 / 60, null);
+const respawnAt = sim.time + 2;
+while (player.respawn > 0 && sim.time < respawnAt) sim.step(1 / 60, null);
+if (player.alive) throw new Error("player respawned without Fly again");
+sim.forceRespawn(player);
 if (!player.alive) throw new Error("player did not respawn");
+const foe = sim.planes[2];
+foe.alive = true;
+foe.invuln = 0;
+foe.hp = 8;
+const scored = player.score;
+sim.hurt(foe, 30, player.id, foe.x, foe.y, "gun", true);
+if (foe.alive) throw new Error("bot should be dead");
+if (player.score < scored + 100) throw new Error("player score did not rise on a kill");
+if (sim.player.score < 0) throw new Error("score went negative");
 if (player.invuln <= 0) throw new Error("respawn without grace");
 
 sim._applyCrate(player, CRATE.LASER);

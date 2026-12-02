@@ -129,7 +129,7 @@ export class Renderer {
     } else if (e.type === EV_KILL) {
       const plane = this.sim.planeById(e.a);
       this.boom(e.x, e.y, plane ? plane.color : INK, true);
-      if (e.c > 0) this.floater(e.x, e.y - 16, e.c);
+      if (e.c > 0 && player && e.b === player.id) this.floater(e.x, e.y - 16, e.c);
       if (player && e.a === player.id) this.addShake(1);
     } else if (e.type === EV_BOOM) {
       const col = e.c === 2 ? "#6b4428" : "#9d2f2f";

@@ -32,7 +32,7 @@ export function updateBot(sim, p, dt, diff) {
   }
 
   if (p.persona.dodge > 0.2 && p.dodgeCd <= 0 && findThreat(sim, p)) {
-    const chance = p.persona.dodge * (0.42 + diff * 0.5);
+    const chance = p.persona.dodge * (0.32 + diff * 0.22) * (1 - diff * 0.3);
     if (sim.rng() < chance) {
       const cross = p.thVx * (p.y - p.thY) - p.thVy * (p.x - p.thX);
       const side = cross >= 0 ? 1 : -1;
@@ -62,7 +62,7 @@ export function updateBot(sim, p, dt, diff) {
 
 function think(sim, p, diff) {
   const per = p.persona;
-  const target = pickTarget(sim, p);
+  const target = pickTarget(sim, p, diff);
   p.targetId = target ? target.id : 0;
 
   let crate = null;
@@ -126,9 +126,9 @@ function think(sim, p, diff) {
   const shot = p.gunMod === GUN.LASER ? 980 : p.gunMod === GUN.FLAK ? 380 : 860;
   let aim = interceptHeading(p.x, p.y, target.x, target.y, tvx, tvy, shot);
   if (p.aimT <= 0) {
-    const spread = (0.36 * (1 - diff) + 0.03) * (1.25 - per.lead);
+    const spread = (0.18 * (1 - diff) + 0.012) * (1.15 - per.lead * 0.35);
     p.aimErr = (sim.rng() * 2 - 1) * spread;
-    p.aimT = 0.5 + sim.rng() * 0.35;
+    p.aimT = 0.28 + sim.rng() * 0.22;
   }
   aim += p.aimErr;
 
@@ -140,8 +140,9 @@ function think(sim, p, diff) {
     else if (dist > 680) desired = aim;
     else desired = to + p.orbit * 1.2;
   } else if (per.dodge > 0.85) {
-    if (dist < 170) desired = to + p.orbit * 1.45;
-    else desired = lerpAng(aim, to + p.orbit * 1.08, dist < 500 ? 0.74 : 0.28);
+    const orbit = (dist < 500 ? 0.62 : 0.22) * (1 - diff * 0.55);
+    if (dist < 150) desired = to + p.orbit * 1.1;
+    else desired = lerpAng(aim, to + p.orbit * 0.9, orbit);
   } else if (per.chase > 0.85) {
     desired = dist < 160 ? to + p.orbit * 0.8 : aim;
   } else if (dist < per.range * 0.6) {
@@ -153,14 +154,14 @@ function think(sim, p, diff) {
   p.desired = desired;
   p.brake = dist < 170 && (per.dodge > 0.6 || per.chase > 0.85);
   const align = Math.abs(angDiff(aim, p.heading));
-  const cone = 0.2 + (1 - diff) * 0.24 + (1 - per.lead) * 0.06;
+  const cone = 0.16 + (1 - diff) * 0.14 + (1 - per.lead) * 0.04;
   p.wantFire = dist < 660 && align < cone && target.invuln <= 0;
   p.wantBurn = false;
   if (per.fear < 0.8 && dist > 300 && align < 0.55) p.wantBurn = true;
   if (per.chase > 0.9 && dist > 220 && align < 0.4) p.wantBurn = true;
 }
 
-function pickTarget(sim, p) {
+function pickTarget(sim, p, diff) {
   let best = null;
   let bestS = 1e18;
   const planes = sim.planes;
@@ -173,7 +174,7 @@ function pickTarget(sim, p) {
     if (o.hidden && d2 > 250 * 250) continue;
     let s = d2;
     if (p.persona.chase > 0.9) s -= o.score * 50;
-    if (o.isPlayer && p.persona.chase > 0.8) s *= 0.78;
+    if (o.isPlayer) s *= 0.58 - 0.18 * diff;
     if (s < bestS) {
       bestS = s;
       best = o;

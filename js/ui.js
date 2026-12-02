@@ -80,6 +80,11 @@ export class Hud {
     if (!playing || !p.joined) return;
 
     this.text(this.score, fmt(p.score));
+    if (p.score !== this.lastScore) {
+      this.lastScore = p.score;
+      this.paintBoard(sim);
+      this.boardAcc = 0;
+    }
     this.text(this.streak, p.streak >= 2 ? "Streak " + p.streak : "");
 
     const hp = p.hp / PLANE_HP;
@@ -154,9 +159,10 @@ export class Hud {
     const life = lk + (lk === 1 ? " kill this life" : " kills this life") + " · streak " + (p.lastStreak | 0);
     this.text(this.lifeLine, life);
     this.text(this.matchLine, "Score " + fmt(p.score));
-    const locked = p.respawn > p.flyAt;
+    const remain = Math.max(0, p.respawn - p.flyAt);
+    const locked = remain > 0.02;
     if (this.again && this.again.disabled !== locked) this.again.disabled = locked;
-    const tenths = p.respawn > 0 ? (p.respawn * 10) | 0 : 0;
+    const tenths = (remain * 10) | 0;
     if (tenths !== this.tenths || this.edgeLocked !== locked) {
       this.tenths = tenths;
       this.edgeLocked = locked;

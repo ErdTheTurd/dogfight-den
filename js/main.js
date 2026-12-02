@@ -69,7 +69,7 @@ function setPhase(next) {
   $("debrief").hidden = next !== "debrief";
   $("hud").hidden = next === "title" || next === "debrief";
   $("pauseBtn").hidden = next !== "play" && next !== "dead";
-  $("hint").hidden = next !== "play";
+  if (next !== "play" || app.hintDone) $("hint").hidden = true;
 }
 
 function snapshot() {
@@ -113,10 +113,18 @@ function takeOff() {
   }
 }
 
+function dismissHint() {
+  app.hintDone = true;
+  app.hintUntil = 0;
+  $("hint").hidden = true;
+}
+
 function respawnNow() {
   const p = app.sim.player;
+  if (app.suppressFly) return;
+  if (!p.alive && p.respawn > p.flyAt) return;
   if (!p.alive) app.sim.forceRespawn(p);
-  if (app.phase === "dead" || app.phase === "pause") setPhase("play");
+  if (p.alive && (app.phase === "dead" || app.phase === "pause")) setPhase("play");
 }
 
 function pause() {
@@ -198,9 +206,6 @@ function frame(now) {
 
   const sim = app.sim;
   const player = sim.player;
-  if (app.phase === "play" && player.joined && !player.alive) setPhase("dead");
-  else if (app.phase === "dead" && player.alive) setPhase("play");
-
   let input = null;
   if (app.phase === "play" && player.alive) {
     const r = app.renderer;
@@ -223,8 +228,18 @@ function frame(now) {
     }
   }
 
+  if (player.joined && sim.started) {
+    if (!player.alive && app.phase === "play") {
+      setPhase("dead");
+      app.suppressFly = !!(app.input.mouseBurn || app.input.keyBurn || app.input.btnBurn);
+    } else if (player.alive && app.phase === "dead") {
+      setPhase("play");
+      app.suppressFly = false;
+    }
+  }
+
   const alpha = app.phase === "pause" ? 1 : app.acc / STEP;
-  app.renderer.showReticle = app.phase === "play" && app.input.kind === "mouse" && app.input.mouseInside && !document.body.classList.contains("pads");
+  app.renderer.showReticle = app.phase === "play" && app.input.kind === "mouse" && app.input.mouseInside;
   app.renderer.retX = app.input.sx;
   app.renderer.retY = app.input.sy;
   app.renderer.drain();
@@ -240,10 +255,8 @@ function frame(now) {
 
   app.hud.sync(sim, dt, app.phase);
 
-  if (app.phase === "play" && app.hintUntil && now > app.hintUntil) {
-    $("hint").hidden = true;
-    app.hintUntil = 0;
-  }
+  if (!app.hintDone && player.kills > 0) dismissHint();
+  if (app.phase === "play" && app.hintUntil && now > app.hintUntil) dismissHint();
 
   const vig = $("vignette");
   const hurt = player.alive && player.hp < 36 && app.phase === "play";
@@ -326,7 +339,9 @@ function boot() {
     } else     if (e.code === "Enter" && app.phase === "title") {
       e.preventDefault();
       takeOff();
-    } else if (e.code === "Enter" && app.phase === "dead") {
+    } else if ((e.code === "Enter" || e.code === "Space") && app.phase === "dead") {
+      if (e.repeat) return;
+      e.preventDefault();
       respawnNow();
     } else if (e.code === "KeyP") {
       if (app.phase === "pause") resume();
@@ -341,6 +356,12 @@ function boot() {
 
   window.addEventListener("resize", () => app.renderer.resize());
   window.addEventListener("pointerdown", () => app.audio.resume(), { once: false });
+  window.addEventListener("pointerup", () => {
+    app.suppressFly = false;
+  });
+  window.addEventListener("keyup", (e) => {
+    if (e.code === "Space" || e.code === "Enter") app.suppressFly = false;
+  });
 
   setPhase("title");
   app.last = 0;
