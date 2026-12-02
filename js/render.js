@@ -60,6 +60,7 @@ export class Renderer {
     this.offD = [0, 0, 0, 0];
     this.paper = makePaperTile();
     this.showReticle = false;
+    this.curls = Object.create(null);
     this.retX = 0;
     this.retY = 0;
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -312,6 +313,7 @@ export class Renderer {
     this.drawClouds(ctx, sim, true);
     this.drawMines(ctx, sim);
     this.drawCrates(ctx, sim);
+    this.drawMagnet(ctx, sim);
     this.drawBullets(ctx, sim, alpha);
     this.drawMissiles(ctx, sim, alpha);
     this.drawPlanes(ctx, sim, alpha);
@@ -378,23 +380,59 @@ export class Renderer {
       if (!c.active || !this.near(c.x, c.y, 30)) continue;
       const bob = this.reduced ? 0 : Math.sin(sim.time * 2.2 + i) * 3.5;
       paintCrate(ctx, c, c.y + bob);
-      if (c.tug && sim.player && sim.player.alive) {
-        const p = sim.player;
-        const hx = p.x - Math.cos(p.heading) * 18;
-        const hy = p.y - Math.sin(p.heading) * 18;
-        ctx.save();
-        ctx.strokeStyle = "rgba(42,33,24,0.38)";
-        ctx.lineWidth = 1.2;
-        ctx.lineCap = "round";
-        ctx.setLineDash([3, 5]);
-        ctx.beginPath();
-        ctx.moveTo(c.x, c.y + bob);
-        ctx.quadraticCurveTo((c.x + hx) * 0.5 + (c.y - hy) * 0.06, (c.y + bob + hy) * 0.5 + (hx - c.x) * 0.06, hx, hy);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-      }
     }
+  }
+
+  drawMagnet(ctx, sim) {
+    const p = sim.player;
+    if (!p || !p.alive) return;
+    const z = this.viewZoom() || 1;
+    const px = (n) => n / z;
+    let any = false;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (let i = 0; i < sim.crates.length; i++) {
+      const c = sim.crates[i];
+      if (!c.active || !c.tug) continue;
+      if (!this.near(c.x, c.y, 90) && !this.near(p.x, p.y, 40)) continue;
+      any = true;
+      const hx = p.x - Math.cos(p.heading) * 20;
+      const hy = p.y - Math.sin(p.heading) * 20;
+      const ang = Math.atan2(hy - c.y, hx - c.x);
+      const mx = (c.x + hx) * 0.5 + Math.sin(ang) * 18;
+      const my = (c.y + hy) * 0.5 - Math.cos(ang) * 18;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = px(3.2);
+      ctx.setLineDash([px(10), px(7)]);
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y);
+      ctx.quadraticCurveTo(mx, my, hx, hy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const hook = px(11);
+      ctx.lineWidth = px(3.4);
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y);
+      ctx.lineTo(c.x - Math.cos(ang - 0.7) * hook, c.y - Math.sin(ang - 0.7) * hook);
+      ctx.moveTo(c.x, c.y);
+      ctx.lineTo(c.x - Math.cos(ang + 0.7) * hook, c.y - Math.sin(ang + 0.7) * hook);
+      ctx.stroke();
+    }
+    if (any) {
+      const r = sim.magnetR || 40;
+      ctx.strokeStyle = "rgba(42,33,24,0.55)";
+      ctx.lineWidth = px(2.6);
+      ctx.beginPath();
+      const steps = this.reduced ? 5 : 6;
+      for (let i = 0; i < steps; i++) {
+        const a0 = (i / steps) * TAU + 0.15;
+        const a1 = a0 + (TAU / steps) * 0.62;
+        ctx.arc(p.x, p.y, r, a0, a1);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   drawBullets(ctx, sim, alpha) {
@@ -485,7 +523,7 @@ export class Renderer {
       const h = lerpAng(p.pHeading, p.heading, alpha);
       if (!this.near(x, y, 50)) continue;
       this.drawTrail(ctx, p, x, y, h);
-      this.drawCurls(ctx, p, x, y, h);
+      this.drawCurls(ctx, p, x, y, h, sim.time);
       let fade = 1;
       if (p.hidden) fade = p.isPlayer ? 0.8 : 0.36;
       if (p.invuln > 0) {
@@ -542,31 +580,73 @@ export class Renderer {
     ctx.setLineDash([]);
   }
 
-  drawCurls(ctx, p, x, y, h) {
-    if (!p.agilityTier || (p.bank > -0.72 && p.bank < 0.72)) return;
-    const side = p.bank > 0 ? 1 : -1;
-    const px = -Math.sin(h);
-    const py = Math.cos(h);
-    const cx = Math.cos(h);
-    const cy = Math.sin(h);
-    const reach = 7 + p.agilityTier * 5;
-    ctx.save();
-    ctx.strokeStyle = "rgba(42,33,24,0.62)";
-    ctx.lineWidth = 1.35;
-    ctx.lineCap = "round";
-    for (let wing = -1; wing <= 1; wing += 2) {
-      const ox = x + px * wing * 16 - cx * 4;
-      const oy = y + py * wing * 16 - cy * 4;
-      const curl = reach * side * wing;
-      ctx.beginPath();
-      ctx.moveTo(ox, oy);
-      ctx.quadraticCurveTo(ox - cx * 12 + px * curl, oy - cy * 12 + py * curl, ox - cx * 22 + px * curl * 0.25, oy - cy * 22 + py * curl * 0.25);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(ox - cx * 8, oy - cy * 8);
-      ctx.quadraticCurveTo(ox - cx * 14 + px * curl * 0.7, oy - cy * 14 + py * curl * 0.7, ox - cx * 12 + px * curl * 1.15, oy - cy * 12 + py * curl * 1.15);
-      ctx.stroke();
+  drawCurls(ctx, p, x, y, h, time) {
+    if (!p.agilityTier) return;
+    const z = this.viewZoom() || 1;
+    let bag = this.curls[p.id];
+    if (!bag) {
+      bag = { lx: [], ly: [], lt: [], rx: [], ry: [], rt: [] };
+      this.curls[p.id] = bag;
     }
+    const life = 0.4 + p.agilityTier * 0.14;
+    const prune = (xs, ys, ts) => {
+      let cut = 0;
+      while (cut < ts.length && time - ts[cut] > life) cut++;
+      if (cut) {
+        xs.splice(0, cut);
+        ys.splice(0, cut);
+        ts.splice(0, cut);
+      }
+    };
+    prune(bag.lx, bag.ly, bag.lt);
+    prune(bag.rx, bag.ry, bag.rt);
+    const turning = p.angVel > 0.4 || p.angVel < -0.4 || p.bank > 0.22 || p.bank < -0.22;
+    const last = bag.lt.length ? bag.lt[bag.lt.length - 1] : 0;
+    if (turning && time - last > 0.04) {
+      const px = -Math.sin(h);
+      const py = Math.cos(h);
+      const span = 20;
+      bag.lx.push(x + px * span);
+      bag.ly.push(y + py * span);
+      bag.lt.push(time);
+      bag.rx.push(x - px * span);
+      bag.ry.push(y - py * span);
+      bag.rt.push(time);
+      if (bag.lt.length > 32) {
+        bag.lx.shift();
+        bag.ly.shift();
+        bag.lt.shift();
+        bag.rx.shift();
+        bag.ry.shift();
+        bag.rt.shift();
+      }
+    }
+    const side = p.bank >= 0 ? 1 : -1;
+    this.strokeCurl(ctx, bag.lx, bag.ly, p.agilityTier, z, side);
+    this.strokeCurl(ctx, bag.rx, bag.ry, p.agilityTier, z, -side);
+  }
+
+  strokeCurl(ctx, xs, ys, tier, z, hook) {
+    if (xs.length < 2) return;
+    ctx.save();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = (3.2 + tier * 1.15) / z;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(xs[xs.length - 1], ys[ys.length - 1]);
+    for (let i = xs.length - 2; i >= 0; i--) ctx.lineTo(xs[i], ys[i]);
+    const n = xs.length;
+    const x0 = xs[0];
+    const y0 = ys[0];
+    const x1 = xs[Math.min(1, n - 1)];
+    const y1 = ys[Math.min(1, n - 1)];
+    const dx = x0 - x1;
+    const dy = y0 - y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const curl = (16 + tier * 12) * hook;
+    ctx.quadraticCurveTo(x0 + (-dy / len) * curl, y0 + (dx / len) * curl, x0 + (dx / len) * (10 + tier * 6), y0 + (dy / len) * (10 + tier * 6));
+    ctx.stroke();
     ctx.restore();
   }
 

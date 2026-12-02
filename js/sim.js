@@ -602,6 +602,7 @@ export class GameSim {
     if (spark) {
       this.emit(EV_HIT, x, y, p.id, attackerId || 0, dmg);
       if (dmg > 3) p.hitFlash = 0.08;
+      if (p.armorTier > 0) p.scuff = 0.42;
     }
     if (p.hp <= 0) this.kill(p, attackerId, cause);
     return true;
@@ -773,6 +774,7 @@ export class GameSim {
       if (p.invuln > 0) p.invuln -= dt;
       if (p.flash > 0) p.flash -= dt;
       if (p.hitFlash > 0) p.hitFlash -= dt;
+      if (p.scuff > 0) p.scuff -= dt;
       if (p.weaponT > 0) {
         p.weaponT -= dt;
         if (p.weaponT <= 0) {
@@ -1404,7 +1406,22 @@ export class GameSim {
 
   _pickups(dt) {
     const crates = this.crates;
-    for (let j = 0; j < crates.length; j++) crates[j].tug = 0;
+    const you = this.player;
+    for (let j = 0; j < crates.length; j++) {
+      const c = crates[j];
+      if (!c.active) {
+        c.tug = 0;
+        c.latch = 0;
+        c.tugT = 0;
+        continue;
+      }
+      if (c.latch && (!you || !you.alive)) {
+        c.latch = 0;
+        c.tugT = 0;
+      }
+      if (c.tugT > 0) c.tugT -= dt;
+      c.tug = 0;
+    }
     const ps = this.planes;
     for (let i = 0; i < ps.length; i++) {
       const p = ps[i];
@@ -1413,22 +1430,32 @@ export class GameSim {
       for (let j = 0; j < crates.length; j++) {
         const c = crates[j];
         if (!c.active) continue;
+        if (c.latch && !p.isPlayer) continue;
         const dx = c.x - p.x;
         const dy = c.y - p.y;
         const reach = p.isPlayer ? (this.magnetR || 40) : 40;
         const d2 = dx * dx + dy * dy;
-        if (d2 > reach * reach) continue;
-        const d = Math.sqrt(d2) || 1;
-        if (p.isPlayer && d > 30) {
-          const step = Math.min(d - 28, 240 * dt);
-          c.x -= (dx / d) * step;
-          c.y -= (dy / d) * step;
+        const latched = p.isPlayer && c.latch === p.id;
+        if (!latched && d2 > reach * reach) continue;
+        if (p.isPlayer) {
+          if (!latched) {
+            c.latch = p.id;
+            c.tugT = 0.42;
+          }
+          const d = Math.sqrt(d2) || 1;
+          const step = Math.min(Math.max(0, d - 16), 170 * dt);
+          if (step > 0) {
+            c.x -= (dx / d) * step;
+            c.y -= (dy / d) * step;
+          }
           c.tug = 1;
-          continue;
+          if (c.tugT > 0) continue;
         }
         this._applyCrate(p, c.type);
         c.active = false;
         c.tug = 0;
+        c.latch = 0;
+        c.tugT = 0;
         this.emit(EV_PICKUP, p.x, p.y, p.id, c.type, 0);
       }
     }

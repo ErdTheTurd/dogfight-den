@@ -536,6 +536,15 @@ export function paintInkPlane(ctx, p, time, reduced) {
   ctx.stroke();
   ctx.fillStyle = p.color;
   ctx.fill();
+  if ((p.armorTier | 0) >= 3) {
+    smoothClosed(ctx, PTS, PLANE_N);
+    ctx.lineWidth = 5.6;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+    ctx.lineWidth = 2.1;
+    ctx.strokeStyle = PAPER;
+    ctx.stroke();
+  }
 
   ctx.save();
   ctx.translate(1.3, 0.7);
@@ -615,55 +624,6 @@ export function paintInkPlane(ctx, p, time, reduced) {
     ctx.stroke();
   }
 
-  const plates = p.armorTier | 0;
-  if (plates > 0) {
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = "#e7d3b0";
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.25;
-    ctx.lineJoin = "round";
-    ctx.beginPath();
-    ctx.moveTo(-1.5, -3.4);
-    ctx.quadraticCurveTo(3.2, -4.6, 6.4, -2.2);
-    ctx.lineTo(5.2, 2.6);
-    ctx.quadraticCurveTo(1.2, 4.4, -2.8, 2.4);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-0.4, -0.8);
-    ctx.lineTo(4.2, -1.3);
-    ctx.moveTo(0.2, 1.3);
-    ctx.lineTo(3.6, 0.7);
-    ctx.stroke();
-    if (plates > 1) {
-      ctx.beginPath();
-      ctx.moveTo(-8, 7.4);
-      ctx.lineTo(1.5, 6.6);
-      ctx.lineTo(0.4, 12.4);
-      ctx.quadraticCurveTo(-4, 13.6, -8.6, 11.2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-    if (plates > 2) {
-      ctx.beginPath();
-      ctx.moveTo(-8, -7.4);
-      ctx.lineTo(1.5, -6.6);
-      ctx.lineTo(0.4, -12.4);
-      ctx.quadraticCurveTo(-4, -13.6, -8.6, -11.2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(9.2, -2.6);
-      ctx.quadraticCurveTo(13.4, 0, 9.2, 2.6);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
   if (p.flash > 0) {
     const flare = 1 + (p.gunsTier || 0) * 0.5;
     ctx.fillStyle = PAPER;
@@ -691,7 +651,77 @@ export function paintInkPlane(ctx, p, time, reduced) {
       ctx.stroke();
     }
   }
+  paintArmor(ctx, p, reduced, alpha);
   ctx.globalAlpha = alpha;
+}
+
+function plate(ctx, ax, ay, bx, by, cx0, cy, dx, dy) {
+  ctx.beginPath();
+  ctx.moveTo(ax, ay);
+  ctx.quadraticCurveTo((ax + bx) * 0.5, ay - 1.4, bx, by);
+  ctx.lineTo(cx0, cy);
+  ctx.quadraticCurveTo((cx0 + dx) * 0.5, cy + 1.2, dx, dy);
+  ctx.closePath();
+  ctx.fillStyle = "#8d4a32";
+  ctx.fill();
+  ctx.lineWidth = 3.4;
+  ctx.strokeStyle = PAPER;
+  ctx.stroke();
+  ctx.lineWidth = 1.7;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+}
+
+function paintArmor(ctx, p, reduced, alpha) {
+  const plates = p.armorTier | 0;
+  if (!plates) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  plate(ctx, -12, -7.6, 12, -8.2, 13, 7.4, -11, 8.2);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.moveTo(-4, -2.2);
+  ctx.lineTo(4, -2.6);
+  ctx.moveTo(-3, 2.2);
+  ctx.lineTo(3.5, 1.8);
+  ctx.stroke();
+  if (plates > 1) plate(ctx, -18, 5.2, 5, 4.4, 6, 19.2, -17, 20);
+  if (plates > 2) {
+    plate(ctx, -18, -5.2, 5, -4.4, 6, -19.2, -17, -20);
+    ctx.fillStyle = PAPER;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.15;
+    for (let i = 0; i < 6; i++) {
+      const x = -7 + i * 3.1;
+      ctx.beginPath();
+      ctx.arc(x, 0.2, 1.35, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+  if (p.scuff > 0) {
+    const spin = reduced ? 0.6 : (0.42 - p.scuff) * 7;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.8;
+    for (let i = 0; i < 6; i++) {
+      const a = spin + i * 1.05;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 6, Math.sin(a) * 4.5);
+      ctx.lineTo(Math.cos(a) * (15 + (plates > 2 ? 4 : 0)), Math.sin(a) * (11 + (plates > 2 ? 3 : 0)));
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-3, -1);
+    ctx.lineTo(6, 3.5);
+    ctx.moveTo(0, -3.5);
+    ctx.lineTo(5, 1);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 export function paintShield(ctx, x, y, seed) {

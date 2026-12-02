@@ -470,6 +470,49 @@ for (let i = 0; i < 120; i++) {
 if (peak > WARN_R) throw new Error("max engine left the rim " + peak);
 if (jet.outside) throw new Error("max engine still outside");
 
+const mag = new GameSim(3);
+mag.applyLoadout(
+  { color: "#c2452d", accent: "#f6edd9", trim: "#241c16", mark: 0, trail: "rgba(42,33,24,0.4)" },
+  { hp: 110, fireMul: 1, fuelDrain: 1.15, fuelFill: 2.05, brakeMul: 1, turnMul: 1 },
+  { ups: { engine: 0, agility: 0, armor: 0, guns: 0, magnet: 3 }, trail: "cloth", perk: "none" }
+);
+mag.startSortie("Mag");
+holdOthers(mag, mag.player);
+const box = mag.crates[0];
+box.active = true;
+box.x = mag.player.x + 70;
+box.y = mag.player.y;
+box.type = 1;
+box.life = 12;
+box.max = 12;
+mag.step(1 / 60, {
+  pointer: "keys",
+  usePointer: false,
+  mouseActive: false,
+  aimX: 0,
+  aimY: 0,
+  turn: 0,
+  burn: false,
+  brake: false,
+});
+if (!box.active || !box.tug) throw new Error("pull line did not start");
+let held = 0;
+for (let i = 0; i < 40 && box.active; i++) {
+  mag.step(1 / 60, {
+    pointer: "keys",
+    usePointer: false,
+    mouseActive: false,
+    aimX: 0,
+    aimY: 0,
+    turn: 0,
+    burn: false,
+    brake: false,
+  });
+  if (box.tug) held++;
+}
+if (box.active) throw new Error("latched crate was not collected");
+if (held < 20) throw new Error("pull line died early " + held);
+
 function screen(phase, shopFrom, action, held) {
   const next = stepScreen(phase, shopFrom, action, held);
   if (!next) throw new Error("dead button " + phase + " " + action);
