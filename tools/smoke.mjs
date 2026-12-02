@@ -402,7 +402,7 @@ for (const id in perkGuns) {
   }
 }
 if (ace.trailStyle !== "chalk") throw new Error("contrail style");
-if (boosted.magnetR < 79 || boosted.magnetR > 81) throw new Error("magnet " + boosted.magnetR);
+if (boosted.magnetR < 290 || boosted.magnetR > 310) throw new Error("magnet " + boosted.magnetR);
 if (boosted.dmgBonus < 1.4 || boosted.fireBonus > 0.8) throw new Error("guns upgrade");
 for (let i = 0; i < 24; i++) {
   boosted.step(1 / 60, {
@@ -427,12 +427,14 @@ if (Math.abs(step.speedMul - 1.15) > 0.001 || Math.abs(step.turnMul - 1.2) > 0.0
 if (Math.abs(step.hpMul - 1.25) > 0.001 || Math.abs(step.dmgMul - 1.15) > 0.001) {
   throw new Error("armor or gun step");
 }
-if (Math.abs(step.fireMul - 1 / 1.1) > 0.001 || Math.abs(step.magnet - 40 * (1 + 1 / 3)) > 0.01) {
+if (Math.abs(step.fireMul - 1 / 1.1) > 0.001 || step.magnet !== 150) {
   throw new Error("gun rate or magnet step");
 }
 const top = upgradeStats({ engine: 3, agility: 3, armor: 3, guns: 3, magnet: 3 });
 if (Math.abs(top.speedMul - 1.45) > 0.001 || Math.abs(top.turnMul - 1.6) > 0.001) throw new Error("max step");
-if (Math.abs(top.hpMul - 1.75) > 0.001 || Math.abs(top.magnet - 80) > 0.01) throw new Error("max hull or magnet");
+if (Math.abs(top.hpMul - 1.75) > 0.001 || top.magnet !== 300) throw new Error("max hull or magnet");
+const bare = upgradeStats({ engine: 0, agility: 0, armor: 0, guns: 0, magnet: 0 });
+if (bare.magnet !== 90) throw new Error("base magnet " + bare.magnet);
 const speedFace = upgradeFace("engine", 0);
 if (speedFace.text !== "Speed 460 → 529") throw new Error(speedFace.text);
 
@@ -497,7 +499,7 @@ mag.step(1 / 60, {
 });
 if (!box.active || !box.tug) throw new Error("pull line did not start");
 let held = 0;
-for (let i = 0; i < 40 && box.active; i++) {
+for (let i = 0; i < 50 && box.active; i++) {
   mag.step(1 / 60, {
     pointer: "keys",
     usePointer: false,
@@ -511,7 +513,7 @@ for (let i = 0; i < 40 && box.active; i++) {
   if (box.tug) held++;
 }
 if (box.active) throw new Error("latched crate was not collected");
-if (held < 20) throw new Error("pull line died early " + held);
+if (held < 30) throw new Error("pull line died early " + held);
 
 function screen(phase, shopFrom, action, held) {
   const next = stepScreen(phase, shopFrom, action, held);

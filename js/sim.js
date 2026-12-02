@@ -602,7 +602,7 @@ export class GameSim {
     if (spark) {
       this.emit(EV_HIT, x, y, p.id, attackerId || 0, dmg);
       if (dmg > 3) p.hitFlash = 0.08;
-      if (p.armorTier > 0) p.scuff = 0.42;
+      if (p.armorTier > 0) p.scuff = 0.35;
     }
     if (p.hp <= 0) this.kill(p, attackerId, cause);
     return true;
@@ -1440,10 +1440,11 @@ export class GameSim {
         if (p.isPlayer) {
           if (!latched) {
             c.latch = p.id;
-            c.tugT = 0.42;
+            c.tugT = 0.62;
           }
           const d = Math.sqrt(d2) || 1;
-          const step = Math.min(Math.max(0, d - 16), 170 * dt);
+          const remain = c.tugT > 0.016 ? c.tugT : 0.016;
+          const step = Math.max(0, d - 18) * Math.min(1, dt / remain);
           if (step > 0) {
             c.x -= (dx / d) * step;
             c.y -= (dy / d) * step;

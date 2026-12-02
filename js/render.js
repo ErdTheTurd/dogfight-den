@@ -313,10 +313,10 @@ export class Renderer {
     this.drawClouds(ctx, sim, true);
     this.drawMines(ctx, sim);
     this.drawCrates(ctx, sim);
-    this.drawMagnet(ctx, sim);
     this.drawBullets(ctx, sim, alpha);
     this.drawMissiles(ctx, sim, alpha);
     this.drawPlanes(ctx, sim, alpha);
+    this.drawMagnet(ctx, sim);
     this.drawClouds(ctx, sim, false);
     this.drawLasers(ctx, sim, alpha);
     this.drawParts(ctx);
@@ -395,42 +395,42 @@ export class Renderer {
     for (let i = 0; i < sim.crates.length; i++) {
       const c = sim.crates[i];
       if (!c.active || !c.tug) continue;
-      if (!this.near(c.x, c.y, 90) && !this.near(p.x, p.y, 40)) continue;
+      if (!this.near(c.x, c.y, 160) && !this.near(p.x, p.y, 80)) continue;
       any = true;
-      const hx = p.x - Math.cos(p.heading) * 20;
-      const hy = p.y - Math.sin(p.heading) * 20;
-      const ang = Math.atan2(hy - c.y, hx - c.x);
-      const mx = (c.x + hx) * 0.5 + Math.sin(ang) * 18;
-      const my = (c.y + hy) * 0.5 - Math.cos(ang) * 18;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = px(3.2);
-      ctx.setLineDash([px(10), px(7)]);
+      const ang = Math.atan2(c.y - p.y, c.x - p.x);
+      const sx = p.x + Math.cos(ang) * 24;
+      const sy = p.y + Math.sin(ang) * 24;
+      const mx = (sx + c.x) * 0.5 + Math.sin(ang) * 28;
+      const my = (sy + c.y) * 0.5 - Math.cos(ang) * 28;
+      ctx.strokeStyle = "#7a341c";
+      ctx.lineWidth = px(3.1);
+      ctx.setLineDash([px(16), px(9)]);
       ctx.beginPath();
-      ctx.moveTo(c.x, c.y);
-      ctx.quadraticCurveTo(mx, my, hx, hy);
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(mx, my, c.x, c.y);
       ctx.stroke();
       ctx.setLineDash([]);
-      const hook = px(11);
+      const hook = px(14);
       ctx.lineWidth = px(3.4);
       ctx.beginPath();
       ctx.moveTo(c.x, c.y);
-      ctx.lineTo(c.x - Math.cos(ang - 0.7) * hook, c.y - Math.sin(ang - 0.7) * hook);
+      ctx.lineTo(c.x - Math.cos(ang - 0.65) * hook, c.y - Math.sin(ang - 0.65) * hook);
       ctx.moveTo(c.x, c.y);
-      ctx.lineTo(c.x - Math.cos(ang + 0.7) * hook, c.y - Math.sin(ang + 0.7) * hook);
+      ctx.lineTo(c.x - Math.cos(ang + 0.65) * hook, c.y - Math.sin(ang + 0.65) * hook);
       ctx.stroke();
     }
     if (any) {
-      const r = sim.magnetR || 40;
-      ctx.strokeStyle = "rgba(42,33,24,0.55)";
-      ctx.lineWidth = px(2.6);
-      ctx.beginPath();
-      const steps = this.reduced ? 5 : 6;
+      const r = sim.magnetR || 90;
+      ctx.strokeStyle = "#6b4428";
+      ctx.lineWidth = px(2.4);
+      const steps = 7;
       for (let i = 0; i < steps; i++) {
-        const a0 = (i / steps) * TAU + 0.15;
-        const a1 = a0 + (TAU / steps) * 0.62;
+        const a0 = (i / steps) * TAU + 0.08;
+        const a1 = a0 + (TAU / steps) * 0.55;
+        ctx.beginPath();
         ctx.arc(p.x, p.y, r, a0, a1);
+        ctx.stroke();
       }
-      ctx.stroke();
     }
     ctx.restore();
   }
@@ -588,7 +588,7 @@ export class Renderer {
       bag = { lx: [], ly: [], lt: [], rx: [], ry: [], rt: [] };
       this.curls[p.id] = bag;
     }
-    const life = 0.4 + p.agilityTier * 0.14;
+    const life = 0.6;
     const prune = (xs, ys, ts) => {
       let cut = 0;
       while (cut < ts.length && time - ts[cut] > life) cut++;
@@ -602,7 +602,7 @@ export class Renderer {
     prune(bag.rx, bag.ry, bag.rt);
     const turning = p.angVel > 0.4 || p.angVel < -0.4 || p.bank > 0.22 || p.bank < -0.22;
     const last = bag.lt.length ? bag.lt[bag.lt.length - 1] : 0;
-    if (turning && time - last > 0.04) {
+    if (turning && time - last > 0.07) {
       const px = -Math.sin(h);
       const py = Math.cos(h);
       const span = 20;
@@ -612,7 +612,7 @@ export class Renderer {
       bag.rx.push(x - px * span);
       bag.ry.push(y - py * span);
       bag.rt.push(time);
-      if (bag.lt.length > 32) {
+      if (bag.lt.length > 16) {
         bag.lx.shift();
         bag.ly.shift();
         bag.lt.shift();
@@ -629,23 +629,33 @@ export class Renderer {
   strokeCurl(ctx, xs, ys, tier, z, hook) {
     if (xs.length < 2) return;
     ctx.save();
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = (3.2 + tier * 1.15) / z;
+    ctx.strokeStyle = "#8d4a32";
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    ctx.beginPath();
-    ctx.moveTo(xs[xs.length - 1], ys[ys.length - 1]);
-    for (let i = xs.length - 2; i >= 0; i--) ctx.lineTo(xs[i], ys[i]);
+    const base = (1.55 + tier * 0.28) / z;
     const n = xs.length;
+    for (let i = n - 1; i > 0; i--) {
+      const u = (n - 1 - i) / (n - 1);
+      ctx.globalAlpha = 0.9 * (1 - u * 0.82);
+      ctx.lineWidth = base * (1 - u * 0.72);
+      ctx.beginPath();
+      ctx.moveTo(xs[i], ys[i]);
+      ctx.lineTo(xs[i - 1], ys[i - 1]);
+      ctx.stroke();
+    }
     const x0 = xs[0];
     const y0 = ys[0];
-    const x1 = xs[Math.min(1, n - 1)];
-    const y1 = ys[Math.min(1, n - 1)];
+    const x1 = xs[1];
+    const y1 = ys[1];
     const dx = x0 - x1;
     const dy = y0 - y1;
     const len = Math.hypot(dx, dy) || 1;
-    const curl = (16 + tier * 12) * hook;
-    ctx.quadraticCurveTo(x0 + (-dy / len) * curl, y0 + (dx / len) * curl, x0 + (dx / len) * (10 + tier * 6), y0 + (dy / len) * (10 + tier * 6));
+    const curl = (7 + tier * 2.5) * hook;
+    ctx.globalAlpha = 0.28;
+    ctx.lineWidth = base * 0.35;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo(x0 + (-dy / len) * curl, y0 + (dx / len) * curl, x0 + (dx / len) * (6 + tier * 2), y0 + (dy / len) * (6 + tier * 2));
     ctx.stroke();
     ctx.restore();
   }

@@ -259,7 +259,7 @@ export const UPGRADES = [
   {
     id: "magnet",
     name: "Magnet",
-    blurb: "Crates pull in from farther off. At the top the reach is twice as far.",
+    blurb: "Crates are drawn in from a wide circle. At the top the reach is 300.",
     prices: [45, 120, 210],
   },
 ];
@@ -378,7 +378,7 @@ export function upgradeStats(ups) {
     hpMul: 1 + 0.25 * armor,
     fireMul: 1 / (1 + 0.1 * guns),
     dmgMul: 1 + 0.15 * guns,
-    magnet: 40 * (1 + magnet / 3),
+    magnet: [90, 150, 220, 300][magnet],
   };
 }
 

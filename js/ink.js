@@ -703,7 +703,7 @@ function paintArmor(ctx, p, reduced, alpha) {
     }
   }
   if (p.scuff > 0) {
-    const spin = reduced ? 0.6 : (0.42 - p.scuff) * 7;
+    const spin = reduced ? 0.6 : (0.35 - p.scuff) * 8;
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.8;
     for (let i = 0; i < 6; i++) {

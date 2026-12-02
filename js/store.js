@@ -110,8 +110,11 @@ export function loadHangar() {
   }
 }
 
+let blockSave = false;
+
 export function saveHangar(state) {
   const clean = normalizeHangar(state);
+  if (blockSave) return clean;
   try {
     localStorage.setItem(HANGAR_KEY, JSON.stringify(clean));
   } catch (err) {
@@ -125,12 +128,14 @@ export function saveHangar(state) {
  * Later purchases and earnings mutate this same object.
  */
 export function openSession(raw, qa) {
+  const on = !!qa;
+  blockSave = on;
   const hangar = normalizeHangar(raw);
-  if (qa) {
+  if (on) {
     hangar.coins += 1000;
     if (hangar.coins > COIN_CAP) hangar.coins = COIN_CAP;
   }
-  return { hangar, qa: !!qa };
+  return { hangar, qa: on };
 }
 
 function writeUps(dst, src) {
