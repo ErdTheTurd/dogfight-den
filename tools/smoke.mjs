@@ -385,8 +385,8 @@ boosted.step(1 / 60, {
   burn: false,
   brake: false,
 });
-if (ace.speed < 460 * 1.25) throw new Error("engine upgrade " + ace.speed);
-if (ace.maxHp < 110 * 1.25) throw new Error("armor upgrade " + ace.maxHp);
+if (ace.speed < 460 * 1.4) throw new Error("engine upgrade " + ace.speed);
+if (ace.maxHp < 110 * 1.7) throw new Error("armor upgrade " + ace.maxHp);
 if (ace.gunMod !== 1 || ace.weaponT < 9 || !ace.startGun) throw new Error("start weapon missing");
 const perkGuns = { spread: 1, missile: 2, laser: 3, flak: 4, mine: 5 };
 for (const id in perkGuns) {
@@ -402,8 +402,8 @@ for (const id in perkGuns) {
   }
 }
 if (ace.trailStyle !== "chalk") throw new Error("contrail style");
-if (boosted.magnetR < 100) throw new Error("magnet " + boosted.magnetR);
-if (boosted.dmgBonus < 1.25 || boosted.fireBonus > 0.75) throw new Error("guns upgrade");
+if (boosted.magnetR < 79 || boosted.magnetR > 81) throw new Error("magnet " + boosted.magnetR);
+if (boosted.dmgBonus < 1.4 || boosted.fireBonus > 0.8) throw new Error("guns upgrade");
 for (let i = 0; i < 24; i++) {
   boosted.step(1 / 60, {
     pointer: "keys",
@@ -421,12 +421,54 @@ if (ace.bank < 1.15) throw new Error("agility bank " + ace.bank);
 if (ace.engineTier !== 3) throw new Error("engine tier " + ace.engineTier);
 
 const step = upgradeStats({ engine: 1, agility: 1, armor: 1, guns: 1, magnet: 1 });
-if (step.speedMul !== 1.1 || step.turnMul !== 1.1 || step.hpMul !== 1.1 || step.dmgMul !== 1.1) {
-  throw new Error("upgrade step is not 10%");
+if (Math.abs(step.speedMul - 1.15) > 0.001 || Math.abs(step.turnMul - 1.2) > 0.001) {
+  throw new Error("upgrade step size");
 }
-if (step.fireMul !== 0.9 || step.magnet !== 68) throw new Error("gun or magnet step");
+if (Math.abs(step.hpMul - 1.25) > 0.001 || Math.abs(step.dmgMul - 1.15) > 0.001) {
+  throw new Error("armor or gun step");
+}
+if (Math.abs(step.fireMul - 1 / 1.1) > 0.001 || Math.abs(step.magnet - 40 * (1 + 1 / 3)) > 0.01) {
+  throw new Error("gun rate or magnet step");
+}
+const top = upgradeStats({ engine: 3, agility: 3, armor: 3, guns: 3, magnet: 3 });
+if (Math.abs(top.speedMul - 1.45) > 0.001 || Math.abs(top.turnMul - 1.6) > 0.001) throw new Error("max step");
+if (Math.abs(top.hpMul - 1.75) > 0.001 || Math.abs(top.magnet - 80) > 0.01) throw new Error("max hull or magnet");
 const speedFace = upgradeFace("engine", 0);
-if (speedFace.text !== "Speed 460 → 506") throw new Error(speedFace.text);
+if (speedFace.text !== "Speed 460 → 529") throw new Error(speedFace.text);
+
+const fast = new GameSim(9);
+fast.applyLoadout(
+  { color: "#c2452d", accent: "#f6edd9", trim: "#241c16", mark: 0, trail: "rgba(42,33,24,0.4)" },
+  { hp: 110, fireMul: 1, fuelDrain: 1.15, fuelFill: 2.05, brakeMul: 1, turnMul: 1 },
+  { ups: { engine: 3, agility: 3, armor: 3, guns: 3, magnet: 3 }, trail: "cloth", perk: "none" }
+);
+fast.startSortie("Fast");
+const jet = fast.player;
+holdOthers(fast, jet);
+jet.x = jet.px = WARN_R - 120;
+jet.y = jet.py = 0;
+jet.heading = 0;
+jet.angVel = 0;
+jet.fuel = 1;
+jet.burnRamp = 1;
+jet.burnCut = 0;
+let peak = 0;
+for (let i = 0; i < 120; i++) {
+  fast.step(1 / 60, {
+    pointer: "keys",
+    usePointer: false,
+    mouseActive: false,
+    aimX: 0,
+    aimY: 0,
+    turn: 0,
+    burn: true,
+    brake: false,
+  });
+  const r = Math.hypot(jet.x, jet.y);
+  if (r > peak) peak = r;
+}
+if (peak > WARN_R) throw new Error("max engine left the rim " + peak);
+if (jet.outside) throw new Error("max engine still outside");
 
 function screen(phase, shopFrom, action, held) {
   const next = stepScreen(phase, shopFrom, action, held);

@@ -378,6 +378,22 @@ export class Renderer {
       if (!c.active || !this.near(c.x, c.y, 30)) continue;
       const bob = this.reduced ? 0 : Math.sin(sim.time * 2.2 + i) * 3.5;
       paintCrate(ctx, c, c.y + bob);
+      if (c.tug && sim.player && sim.player.alive) {
+        const p = sim.player;
+        const hx = p.x - Math.cos(p.heading) * 18;
+        const hy = p.y - Math.sin(p.heading) * 18;
+        ctx.save();
+        ctx.strokeStyle = "rgba(42,33,24,0.38)";
+        ctx.lineWidth = 1.2;
+        ctx.lineCap = "round";
+        ctx.setLineDash([3, 5]);
+        ctx.beginPath();
+        ctx.moveTo(c.x, c.y + bob);
+        ctx.quadraticCurveTo((c.x + hx) * 0.5 + (c.y - hy) * 0.06, (c.y + bob + hy) * 0.5 + (hx - c.x) * 0.06, hx, hy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
     }
   }
 
@@ -392,14 +408,14 @@ export class Renderer {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(ang);
-      const hot = b.owner === sim.player.id && sim.dmgBonus > 1.05;
-      const len = (b.kind === 4 ? 6 : 8) + (hot ? 3 : 0);
+      const guns = b.owner === sim.player.id ? (sim.gunsTier || 0) : 0;
+      const len = (b.kind === 4 ? 6 : 8) + guns * 2.4;
       ctx.lineCap = "round";
       if (b.kind === 1) ctx.strokeStyle = "#b36a12";
       else if (b.kind === 4) ctx.strokeStyle = "#4f5d28";
       else if (b.owner === sim.player.id) ctx.strokeStyle = PAPER;
       else ctx.strokeStyle = INK;
-      ctx.lineWidth = hot ? 3.6 : b.kind === 4 ? 3.4 : 2.4;
+      ctx.lineWidth = (b.kind === 4 ? 3.4 : 2.4) + guns * 0.85;
       ctx.beginPath();
       ctx.moveTo(-len * 0.5, 0);
       ctx.lineTo(len * 0.5, b.kind === 4 ? 0.6 : 0);
@@ -469,6 +485,7 @@ export class Renderer {
       const h = lerpAng(p.pHeading, p.heading, alpha);
       if (!this.near(x, y, 50)) continue;
       this.drawTrail(ctx, p, x, y, h);
+      this.drawCurls(ctx, p, x, y, h);
       let fade = 1;
       if (p.hidden) fade = p.isPlayer ? 0.8 : 0.36;
       if (p.invuln > 0) {
@@ -498,7 +515,7 @@ export class Renderer {
           const dx = tx - nx;
           const dy = ty - ny;
           const len = Math.hypot(dx, dy) || 1;
-          const extra = 18 * p.engineTier;
+          const extra = 56 * p.engineTier;
           ctx.moveTo(tx + (dx / len) * extra, ty + (dy / len) * extra);
           ctx.lineTo(tx, ty);
         } else ctx.moveTo(tx, ty);
@@ -518,11 +535,39 @@ export class Renderer {
     else if (p.trailInk) ctx.strokeStyle = p.trailInk;
     else ctx.strokeStyle = "rgba(42,33,24,0.28)";
     const ramp = p.burnRamp > 0 ? p.burnRamp : p.burning ? 1 : 0;
-    ctx.lineWidth = 1.7 + (this.reduced ? 0.8 : 2.2) * ramp + (p.engineTier || 0) * 0.45;
+    ctx.lineWidth = 1.7 + (this.reduced ? 0.8 : 2.2) * ramp + (p.engineTier || 0) * 1.35;
     if (!p.burning && p.trailStyle === "chalk") ctx.lineWidth += 2.4;
     if (!p.burning && p.trailStyle === "rust") ctx.setLineDash([8, 6]);
     ctx.stroke();
     ctx.setLineDash([]);
+  }
+
+  drawCurls(ctx, p, x, y, h) {
+    if (!p.agilityTier || (p.bank > -0.72 && p.bank < 0.72)) return;
+    const side = p.bank > 0 ? 1 : -1;
+    const px = -Math.sin(h);
+    const py = Math.cos(h);
+    const cx = Math.cos(h);
+    const cy = Math.sin(h);
+    const reach = 7 + p.agilityTier * 5;
+    ctx.save();
+    ctx.strokeStyle = "rgba(42,33,24,0.62)";
+    ctx.lineWidth = 1.35;
+    ctx.lineCap = "round";
+    for (let wing = -1; wing <= 1; wing += 2) {
+      const ox = x + px * wing * 16 - cx * 4;
+      const oy = y + py * wing * 16 - cy * 4;
+      const curl = reach * side * wing;
+      ctx.beginPath();
+      ctx.moveTo(ox, oy);
+      ctx.quadraticCurveTo(ox - cx * 12 + px * curl, oy - cy * 12 + py * curl, ox - cx * 22 + px * curl * 0.25, oy - cy * 22 + py * curl * 0.25);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(ox - cx * 8, oy - cy * 8);
+      ctx.quadraticCurveTo(ox - cx * 14 + px * curl * 0.7, oy - cy * 14 + py * curl * 0.7, ox - cx * 12 + px * curl * 1.15, oy - cy * 12 + py * curl * 1.15);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   paintPlane(ctx, p, x, y, h, alpha, time) {
@@ -535,20 +580,20 @@ export class Renderer {
     ctx.scale(1.16 * boost, 1.16 * boost);
     ctx.globalAlpha = alpha;
     if (p.engineTier > 0) {
-      const lines = p.engineTier + 1;
+      const lines = 2 + p.engineTier * 2;
       ctx.save();
       ctx.strokeStyle = INK;
-      ctx.globalAlpha = alpha * 0.55;
-      ctx.lineWidth = 1.25;
+      ctx.globalAlpha = alpha * (0.45 + p.engineTier * 0.12);
+      ctx.lineWidth = 1.7;
       ctx.lineCap = "round";
       for (let i = 0; i < lines; i++) {
-        const y = (i - (lines - 1) / 2) * 5;
-        const wobble = this.reduced ? 0 : Math.sin(time * 8 + i * 1.7) * 1.1;
-        const len = 8 + p.engineTier * 5;
-        const back = 28 + p.engineTier * 3;
+        const yy = (i - (lines - 1) / 2) * 4.2;
+        const wobble = this.reduced ? 0 : Math.sin(time * 8 + i * 1.7) * 1.4;
+        const len = 14 + p.engineTier * 12;
+        const back = 34 + p.engineTier * 8;
         ctx.beginPath();
-        ctx.moveTo(-back - wobble, y);
-        ctx.lineTo(-back - len, y + wobble * 0.35);
+        ctx.moveTo(-back - wobble, yy);
+        ctx.lineTo(-back - len, yy + wobble * 0.35);
         ctx.stroke();
       }
       ctx.restore();

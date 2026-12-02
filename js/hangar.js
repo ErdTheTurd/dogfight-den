@@ -410,6 +410,11 @@ export class Shop {
     if (this.reduced) p.bank = kitDemo === "rudder" ? 0.45 : 0.18;
     else if (kitDemo === "rudder") p.bank = Math.sin(t * 0.9) * 0.62;
     else p.bank = Math.sin(t * 0.7) * 0.35;
+    const owned = this.state.ups || {};
+    p.armorTier = owned.armor || 0;
+    p.engineTier = owned.engine || 0;
+    p.gunsTier = owned.guns || 0;
+    p.agilityTier = owned.agility || 0;
     ctx.save();
     ctx.translate(w * 0.5, h * 0.56);
     ctx.strokeStyle = trail === "chalk" ? "rgba(246,239,226,0.95)" : trail === "rust" ? "rgba(122,52,28,0.85)" : "rgba(42,33,24,0.35)";

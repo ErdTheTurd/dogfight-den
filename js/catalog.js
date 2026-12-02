@@ -230,37 +230,37 @@ export const KIT_FILL = {
   quilt: "#e7d3b0",
 };
 
-/** Three bought steps each. About ten percent a step. */
+/** Three bought steps each. The gains are large on purpose. */
 export const UPGRADES = [
   {
     id: "engine",
     name: "Engine",
-    blurb: "More cruise and more burn. Ten percent a step.",
-    prices: [50, 110, 190],
+    blurb: "Fifteen percent more cruise, and the burn stays in proportion.",
+    prices: [50, 130, 230],
   },
   {
     id: "agility",
     name: "Agility",
-    blurb: "The wings come around faster. Ten percent a step.",
-    prices: [50, 110, 190],
+    blurb: "Twenty percent quicker turns a step, with a deeper bank.",
+    prices: [55, 140, 250],
   },
   {
     id: "armor",
     name: "Armor",
-    blurb: "More cloth on the frame, from the next life. Ten percent a step.",
-    prices: [55, 120, 200],
+    blurb: "A quarter more cloth a step, from the next life. Plates show on the wings.",
+    prices: [60, 140, 240],
   },
   {
     id: "guns",
     name: "Guns",
-    blurb: "A shorter pause and a heavier bullet. Ten percent a step.",
-    prices: [60, 130, 210],
+    blurb: "Fifteen percent heavier bullets and a tenth faster fire, each step.",
+    prices: [65, 150, 260],
   },
   {
     id: "magnet",
     name: "Magnet",
-    blurb: "Crates pull in from much farther off. A wide step each time.",
-    prices: [45, 100, 170],
+    blurb: "Crates pull in from farther off. At the top the reach is twice as far.",
+    prices: [45, 120, 210],
   },
 ];
 
@@ -373,12 +373,12 @@ export function upgradeStats(ups) {
   const guns = tier("guns");
   const magnet = tier("magnet");
   return {
-    speedMul: 1 + 0.1 * engine,
-    turnMul: 1 + 0.1 * agility,
-    hpMul: 1 + 0.1 * armor,
-    fireMul: 1 - 0.1 * guns,
-    dmgMul: 1 + 0.1 * guns,
-    magnet: 40 + 28 * magnet,
+    speedMul: 1 + 0.15 * engine,
+    turnMul: 1 + 0.2 * agility,
+    hpMul: 1 + 0.25 * armor,
+    fireMul: 1 / (1 + 0.1 * guns),
+    dmgMul: 1 + 0.15 * guns,
+    magnet: 40 * (1 + magnet / 3),
   };
 }
 
