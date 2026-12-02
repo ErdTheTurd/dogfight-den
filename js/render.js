@@ -288,14 +288,12 @@ export class Renderer {
     const sim = this.sim;
     const player = sim.player;
     this.follow(player, alpha, dt);
-    const burnTarget = !this.reduced && player && player.alive && player.burning ? 1 : 0;
-    this.burnZoom += (burnTarget - this.burnZoom) * Math.min(1, dt * 9);
     this.shakeX += (0 - this.shakeX) * Math.min(1, dt * 16);
     this.shakeY += (0 - this.shakeY) * Math.min(1, dt * 16);
     this.stepParts(dt);
 
     const dpr = this.dpr;
-    const z = this.zoom * (1 - this.burnZoom * 0.09);
+    const z = this.viewZoom();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = OUTER;
     ctx.fillRect(0, 0, this.w, this.h);
@@ -348,8 +346,8 @@ export class Renderer {
       this.paper,
       this.camX,
       this.camY,
-      this.w / this.zoom * 0.5 + 80,
-      this.h / this.zoom * 0.5 + 80,
+      this.w / this.viewZoom() * 0.5 + 80,
+      this.h / this.viewZoom() * 0.5 + 80,
       edge
     );
   }
@@ -725,8 +723,9 @@ export class Renderer {
       if (!p.joined || !p.alive || p.isPlayer) continue;
       const x = lerp(p.px, p.x, alpha);
       const y = lerp(p.py, p.y, alpha);
-      const sx = (x - this.camX) * this.zoom + this.w * 0.5;
-      const sy = (y - this.camY) * this.zoom + this.h * 0.5;
+      const z = this.viewZoom();
+      const sx = (x - this.camX) * z + this.w * 0.5;
+      const sy = (y - this.camY) * z + this.h * 0.5;
       if (sx > 24 && sy > 24 && sx < this.w - 24 && sy < this.h - 24) continue;
       const dx = x - player.x;
       const dy = y - player.y;
@@ -748,8 +747,9 @@ export class Renderer {
       const p = ps[idx[k]];
       const x = lerp(p.px, p.x, alpha);
       const y = lerp(p.py, p.y, alpha);
-      const sx = (x - this.camX) * this.zoom + this.w * 0.5;
-      const sy = (y - this.camY) * this.zoom + this.h * 0.5;
+      const z = this.viewZoom();
+      const sx = (x - this.camX) * z + this.w * 0.5;
+      const sy = (y - this.camY) * z + this.h * 0.5;
       const ang = Math.atan2(sy - this.h * 0.5, sx - this.w * 0.5);
       const hw = this.w * 0.5 - 32;
       const hh = this.h * 0.5 - 32;
@@ -777,8 +777,17 @@ export class Renderer {
     }
   }
 
+  viewZoom() {
+    return this.zoom * (1 - this.burnZoom * 0.09);
+  }
+
+  advanceBurn(dt, burning) {
+    const target = !this.reduced && burning ? 1 : 0;
+    this.burnZoom += (target - this.burnZoom) * Math.min(1, dt * 9);
+  }
+
   near(x, y, margin) {
-    const z = this.zoom;
+    const z = this.viewZoom();
     const sx = (x - this.camX) * z + this.w * 0.5;
     const sy = (y - this.camY) * z + this.h * 0.5;
     return sx > -margin && sy > -margin && sx < this.w + margin && sy < this.h + margin;

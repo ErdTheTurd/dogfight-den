@@ -313,12 +313,14 @@ function frame(now) {
   const sim = app.sim;
   const player = sim.player;
   let input = null;
+  app.renderer.advanceBurn(dt, app.phase === "play" && player.alive && player.burning);
   if (app.phase === "play" && player.alive) {
     const r = app.renderer;
+    const z = r.viewZoom();
     input = app.input.sample(
-      r.camX - r.shakeX / r.zoom,
-      r.camY - r.shakeY / r.zoom,
-      r.zoom,
+      r.camX - r.shakeX / z,
+      r.camY - r.shakeY / z,
+      z,
       r.w,
       r.h
     );

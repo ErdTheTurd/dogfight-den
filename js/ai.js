@@ -174,7 +174,10 @@ function pickTarget(sim, p, diff) {
     if (o.hidden && d2 > 250 * 250) continue;
     let s = d2;
     if (p.persona.chase > 0.9) s -= o.score * 50;
-    if (o.isPlayer) s *= 0.62 - 0.12 * diff;
+    if (o.isPlayer) {
+      const bias = 0.62 - 0.12 * diff;
+      s = s < 0 ? s / bias : s * bias;
+    }
     if (s < bestS) {
       bestS = s;
       best = o;
