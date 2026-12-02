@@ -3,7 +3,7 @@
  * crate actually changes a plane. No DOM.
  */
 import { GameSim } from "../js/sim.js";
-import { CRATE } from "../js/content.js";
+import { CRATE, WARN_R } from "../js/content.js";
 
 const sim = new GameSim(42);
 const input = { usePointer: false, aimX: 0, aimY: 0, turn: 0, burn: false, brake: false };
@@ -88,6 +88,136 @@ for (let i = 0; i < 40; i++) sim.step(1 / 60, input);
 if (Math.hypot(edge.x, edge.y) > 2100 && edge.alive && edge.hp >= hp) {
   throw new Error("edge did not push or hurt");
 }
+
+function holdOthers(sim, p) {
+  for (const o of sim.planes) {
+    if (o === p) continue;
+    o.alive = false;
+    o.respawn = 999;
+  }
+}
+
+const rim = new GameSim(7);
+rim.startSortie("Rim");
+const flyer = rim.player;
+holdOthers(rim, flyer);
+flyer.x = flyer.px = WARN_R + 180;
+flyer.y = flyer.py = 30;
+flyer.heading = 0.2;
+flyer.angVel = 0;
+flyer.outside = true;
+flyer.rimCue = 1;
+let backIn = -1;
+for (let i = 0; i < 180; i++) {
+  rim.step(1 / 60, {
+    pointer: "mouse",
+    usePointer: true,
+    mouseActive: true,
+    aimX: 0,
+    aimY: 0,
+    turn: 0,
+    burn: false,
+    brake: false,
+  });
+  if (Math.hypot(flyer.x, flyer.y) <= WARN_R && !flyer.outside && flyer.rimCue === 0) {
+    backIn = (i + 1) / 60;
+    break;
+  }
+}
+if (backIn < 0 || backIn > 3) throw new Error("rim return took " + backIn);
+
+flyer.x = flyer.px = WARN_R + 120;
+flyer.y = flyer.py = 0;
+flyer.heading = 0.05;
+flyer.angVel = 0;
+flyer.outside = true;
+let wobbled = -1;
+for (let i = 0; i < 180; i++) {
+  const wob = Math.sin(i / 3) * 14;
+  rim.step(1 / 60, {
+    pointer: "mouse",
+    usePointer: true,
+    mouseActive: true,
+    aimX: flyer.x - 280,
+    aimY: flyer.y + wob,
+    turn: 0,
+    burn: false,
+    brake: false,
+  });
+  if (Math.hypot(flyer.x, flyer.y) <= WARN_R && !flyer.outside) {
+    wobbled = (i + 1) / 60;
+    break;
+  }
+}
+if (wobbled < 0 || wobbled > 3) throw new Error("inward aim stayed outside " + wobbled);
+
+flyer.x = flyer.px = 0;
+flyer.y = flyer.py = 0;
+flyer.heading = 0;
+flyer.angVel = 0;
+flyer.bank = 0;
+let half = -1;
+for (let i = 0; i < 100; i++) {
+  rim.step(1 / 60, {
+    pointer: "mouse",
+    usePointer: true,
+    mouseActive: false,
+    aimX: flyer.x - 480,
+    aimY: flyer.y,
+    turn: 0,
+    burn: false,
+    brake: false,
+  });
+  let d = flyer.heading;
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  if (d < -Math.PI + 0.3) {
+    half = (i + 1) / 60;
+    break;
+  }
+}
+if (half < 0 || half > 1.25) throw new Error("mouse half turn took " + half);
+
+flyer.angVel = 3.2;
+flyer.bank = 1;
+for (let i = 0; i < 12; i++) {
+  rim.step(1 / 60, {
+    pointer: "none",
+    usePointer: false,
+    mouseActive: false,
+    aimX: flyer.x + Math.cos(flyer.heading) * 30,
+    aimY: flyer.y + Math.sin(flyer.heading) * 30,
+    turn: 0,
+    burn: false,
+    brake: false,
+  });
+}
+const settled = flyer.heading;
+for (let i = 0; i < 180; i++) {
+  rim.step(1 / 60, {
+    pointer: "none",
+    usePointer: false,
+    mouseActive: false,
+    aimX: flyer.x,
+    aimY: flyer.y,
+    turn: 0,
+    burn: false,
+    brake: false,
+  });
+}
+let drift = flyer.heading - settled;
+if (drift > Math.PI) drift -= Math.PI * 2;
+if (drift < -Math.PI) drift += Math.PI * 2;
+if (Math.abs(drift) > 0.002 || Math.abs(flyer.angVel) > 0.002) throw new Error("idle drift " + drift);
+
+const born = new GameSim(11);
+born.startSortie("In");
+const you = born.player;
+const spawnR = Math.hypot(you.x, you.y);
+if (spawnR > WARN_R * 0.7) throw new Error("player spawned near the rim " + spawnR);
+if (you.invuln < 4) throw new Error("spawn grace is " + you.invuln);
+born.step(1 / 60, null);
+if (born.diff > 0.22) throw new Error("opening difficulty " + born.diff);
 
 console.log("smoke ok", {
   titleKills,

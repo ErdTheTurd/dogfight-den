@@ -555,13 +555,13 @@ input[type="text"], input:not([type]) {
   .board { width: 150px; padding: 6px; }
   .board li { font-size: 12px; gap: 4px; }
   .feed { max-width: 42vw; }
-  .card { padding: 16px 14px 12px; box-shadow: 4px 4px 0 var(--ink); }
+  .card { padding: 22px max(36px, 12%) 20px; box-shadow: 4px 4px 0 var(--ink); }
 }
 
 @media (max-height: 520px) {
   .wordmark { font-size: 40px; }
   .lede, .fine, .controls { display: none; }
-  .card { padding: 12px 14px; }
+  .card { padding: 14px max(36px, 12%) 12px; }
   .mark { display: none; }
   #hint { display: none; }
 }
@@ -662,14 +662,22 @@ input[type="text"], input:not([type]) {
 
 .shop-lists h3:first-child { margin-top: 0; }
 
-.item-list { display: flex; flex-direction: column; gap: 6px; }
+.item-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 100%;
+  padding-right: 6px;
+}
 
 .item {
   display: grid;
-  grid-template-columns: 48px 1fr auto;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 44px;
   padding: 4px 8px;
   text-align: left;
@@ -679,13 +687,17 @@ input[type="text"], input:not([type]) {
 }
 
 .item .chip { width: 48px; height: 28px; }
-.item-name { font-weight: 700; }
+.item-name { font-weight: 700; min-width: 0; }
+.item-price, #shopAct, .coin-chip, #purseHud, #purseTitle, #purseDead {
+  font-family: var(--display);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
 .item-price {
-  font-family: var(--cond);
-  font-weight: 700;
-  font-size: 14px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-weight: 400;
+  font-size: 18px;
+  letter-spacing: 0.02em;
+  text-transform: none;
   color: var(--muted);
 }
 .item.on { background: #f6edd9; }
@@ -706,10 +718,11 @@ input[type="text"], input:not([type]) {
     box-shadow: 4px 4px 0 var(--ink);
     height: calc(100dvh - 74px);
     max-height: calc(100dvh - 74px);
+    max-width: 100%;
     overflow: hidden;
   }
   .shop-stage { flex: 0 0 auto; }
-  .shop-lists { flex: 1 1 auto; min-height: 0; overflow: auto; padding-bottom: 8px; }
+  .shop-lists { flex: 1 1 auto; min-height: 0; overflow: auto; overflow-x: hidden; padding-bottom: 8px; }
   #shopPreview { height: 112px; }
   .coin-chip { font-size: 22px; }
   .shop-name { font-size: 26px; }

@@ -135,7 +135,7 @@ export class Hud {
       this.burnFill.style.width = bp + "%";
     }
     this.text(this.cover, p.hidden ? "In cover" : "");
-    const showEdge = p.alive && (p.edge > 0.02 || p.rimCue > 0.08);
+    const showEdge = p.alive && p.outside;
     if (this.edge.hidden === showEdge) this.edge.hidden = !showEdge;
 
     this.boardAcc += dt;

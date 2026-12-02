@@ -167,14 +167,14 @@ function pickTarget(sim, p, diff) {
   const planes = sim.planes;
   for (let i = 0; i < planes.length; i++) {
     const o = planes[i];
-    if (!o.joined || !o.alive || o.id === p.id || o.invuln > 0.4) continue;
+    if (!o.joined || !o.alive || o.id === p.id || o.invuln > 0) continue;
     const dx = o.x - p.x;
     const dy = o.y - p.y;
     const d2 = dx * dx + dy * dy;
     if (o.hidden && d2 > 250 * 250) continue;
     let s = d2;
     if (p.persona.chase > 0.9) s -= o.score * 50;
-    if (o.isPlayer) s *= 0.58 - 0.18 * diff;
+    if (o.isPlayer) s *= 0.9 - 0.28 * diff;
     if (s < bestS) {
       bestS = s;
       best = o;

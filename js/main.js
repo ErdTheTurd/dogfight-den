@@ -175,7 +175,42 @@ function grantCoins(n) {
   if (n <= 0) return;
   app.hangar.coins += n;
   if (app.hangar.coins > 999999) app.hangar.coins = 999999;
-  app.hangar = saveHangar(app.hangar);
+  commitHangar();
+}
+
+/**
+ * Writes the hangar, leaving a ?qa=coins grant out of the saved purse.
+ * Earnings are kept. A spend uses the grant first.
+ */
+function commitHangar() {
+  const session = app.savedCoins + app.bonus;
+  const delta = app.hangar.coins - session;
+  if (delta >= 0) {
+    app.savedCoins += delta;
+  } else {
+    let spend = -delta;
+    const use = spend < app.bonus ? spend : app.bonus;
+    app.bonus -= use;
+    spend -= use;
+    app.savedCoins -= spend;
+  }
+  if (app.savedCoins < 0) app.savedCoins = 0;
+  if (app.savedCoins > 999999) app.savedCoins = 999999;
+  const clean = saveHangar({
+    v: app.hangar.v,
+    coins: app.savedCoins,
+    skins: app.hangar.skins,
+    kits: app.hangar.kits,
+    skin: app.hangar.skin,
+    kit: app.hangar.kit,
+  });
+  app.savedCoins = clean.coins;
+  app.hangar.v = clean.v;
+  app.hangar.skins = clean.skins;
+  app.hangar.kits = clean.kits;
+  app.hangar.skin = clean.skin;
+  app.hangar.kit = clean.kit;
+  app.hangar.coins = app.savedCoins + app.bonus;
   app.shop.sync(app.hangar);
   paintPurse();
 }
@@ -190,18 +225,18 @@ function pollPurse(steps) {
     if (e.seq <= app.pSeq || e.seq > sim.seq) continue;
     if (e.type === EV_KILL && e.b === player.id) {
       const streak = player.streak > 5 ? 5 : player.streak;
-      gain += 8 + (streak > 0 ? streak : 0) * 2;
-      if (player.streak === 3) gain += 8;
-      if (player.streak === 5) gain += 12;
+      gain += 28 + (streak > 0 ? streak : 0) * 5;
+      if (player.streak === 3) gain += 10;
+      if (player.streak === 5) gain += 14;
     } else if (e.type === EV_PICKUP && e.a === player.id) {
-      gain += 5;
+      gain += 8;
     }
   }
   app.pSeq = sim.seq;
   if (app.phase === "play" && player.alive && player.joined) {
     app.air += steps * STEP;
-    while (app.air >= 10) {
-      app.air -= 10;
+    while (app.air >= 6) {
+      app.air -= 6;
       gain += 1;
     }
   } else if (!player.alive) {
@@ -343,6 +378,9 @@ function boot() {
   const sim = new GameSim();
   app.sim = sim;
   app.hangar = loadHangar();
+  app.savedCoins = app.hangar.coins;
+  app.bonus = /(?:\?|&)qa=coins(?:&|$)/.test(location.search) ? 1000 : 0;
+  app.hangar.coins = app.savedCoins + app.bonus;
   sim.applyLoadout(skinById(app.hangar.skin), kitById(app.hangar.kit));
   app.session = new LocalSession(sim);
   app.renderer = new Renderer(canvas, sim);
@@ -353,11 +391,9 @@ function boot() {
   app.shop = new Shop({
     state: app.hangar,
     reduced: motion.matches,
-    onChange(state) {
-      app.hangar = saveHangar(state);
-      app.shop.state = app.hangar;
+    onChange() {
+      commitHangar();
       app.sim.applyLoadout(skinById(app.hangar.skin), kitById(app.hangar.kit));
-      paintPurse();
     },
   });
   app.air = 0;

@@ -34,6 +34,15 @@ export const EV_MISSILE = 6;
 const BASE_SPEED = 300;
 const MAX_AV = 3.25;
 const AV_ACCEL = 13.5;
+
+/** A U-turn sits on the ±π branch cut. Commit to the inward side so the sign cannot chatter. */
+function stableErr(err, p) {
+  if (err < 2.7 && err > -2.7) return err;
+  const side = angDiff(Math.atan2(-p.y, -p.x), p.heading);
+  if (side > 0) return err < 0 ? -err : err;
+  if (side < 0) return err > 0 ? -err : err;
+  return p.angVel < 0 ? -Math.abs(err) : Math.abs(err);
+}
 const BULLETS_MAX = 320;
 const MISSILES_MAX = 28;
 const MINES_MAX = 22;
@@ -117,7 +126,7 @@ function makePlane(id) {
     flyAt: 0,
     fireCd: 0, missileCd: 0, mineCd: 0,     flash: 0, hitFlash: 0,
     laserOn: false, laserLen: 0,
-    hidden: false, edge: 0, rimCue: 0,
+    hidden: false, edge: 0, rimCue: 0, outside: false,
     lastHitBy: 0, lastHitT: 0, sparkT: 0, edgeSpark: 0, ramCd: 0,
     steer: 0, wantFire: false, wantBurn: false, brake: false,
     desired: 0, dodgeT: 0, dodgeCd: 0, dodgeHeading: 0, orbit: 1,
@@ -313,7 +322,7 @@ export class GameSim {
     this.player.joined = true;
     this.player.name = name || "Redtail";
     for (let i = 0; i < this.planes.length; i++) {
-      if (this.planes[i].joined) this.spawnPlane(this.planes[i], this.planes[i].isPlayer ? 2.5 : 1.15);
+      if (this.planes[i].joined) this.spawnPlane(this.planes[i], this.planes[i].isPlayer ? 4.2 : 1.15);
     }
     for (let i = 0; i < this.feed.length; i++) this.feed[i].t = 0;
     for (let i = 0; i < this.crates.length; i++) this.crates[i].active = false;
@@ -329,15 +338,19 @@ export class GameSim {
   forceRespawn(p) {
     if (!p || p.alive || !p.joined) return;
     if (p.isPlayer && p.respawn > p.flyAt) return;
-    this.spawnPlane(p, p.isPlayer ? 2.3 : 1.1);
+    this.spawnPlane(p, p.isPlayer ? 4 : 1.1);
   }
 
   spawnPlane(p, invuln) {
     let x = 0;
     let y = 0;
+    // Players start at least 30% of the playable radius in from the rim.
+    const playerCap = WARN_R * 0.68;
     for (let k = 0; k < 16; k++) {
       const ang = this.rng() * Math.PI * 2;
-      const rad = 70 + this.rng() * (ARENA_R * 0.36);
+      const rad = p.isPlayer
+        ? 90 + this.rng() * (playerCap - 90)
+        : 70 + this.rng() * (ARENA_R * 0.36);
       x = Math.cos(ang) * rad;
       y = Math.sin(ang) * rad;
       let ok = true;
@@ -356,8 +369,9 @@ export class GameSim {
     p.x = p.px = x;
     p.y = p.py = y;
     const out = Math.hypot(x, y);
-    let heading = this.rng() * Math.PI * 2;
-    if (out > 240) heading = Math.atan2(-y, -x) + (this.rng() - 0.5) * 1.1;
+    let heading = Math.atan2(-y, -x);
+    if (!p.isPlayer && out <= 240) heading = this.rng() * Math.PI * 2;
+    else heading += (this.rng() - 0.5) * (p.isPlayer ? 0.4 : 1.1);
     p.heading = p.pHeading = heading;
     p.angVel = 0;
     p.bank = 0;
@@ -383,6 +397,7 @@ export class GameSim {
     p.hidden = false;
     p.edge = 0;
     p.rimCue = 0;
+    p.outside = false;
     p.ramCd = 0.4;
     p.dodgeT = 0;
     p.dodgeCd = 0.3;
@@ -405,11 +420,11 @@ export class GameSim {
   }
 
   difficulty() {
-    if (!this.started) return 0.34;
-    const s = Math.min(1, this.player.score / 1100);
-    const streak = Math.min(1, this.player.streak / 4);
-    const t = Math.min(1, this.combatTime / 75);
-    return Math.min(1, 0.4 + s * 0.3 + t * 0.22 + streak * 0.2);
+    if (!this.started) return 0.32;
+    const s = Math.min(1, this.player.score / 1400);
+    const streak = Math.min(1, this.player.streak / 5);
+    const t = Math.min(1, this.combatTime / 90);
+    return Math.min(1, 0.16 + s * 0.34 + t * 0.3 + streak * 0.18);
   }
 
   step(dt, input) {
@@ -676,16 +691,22 @@ export class GameSim {
             const dy = input.aimY - p.y;
             if (dx * dx + dy * dy > 48 * 48) {
               const desired = Math.atan2(dy, dx);
-              const err = angDiff(desired, p.heading);
+              let err = stableErr(angDiff(desired, p.heading), p);
               const meaningful = err > 0.22 || err < -0.22;
-              if (input.pointer === "touch" || input.mouseActive || meaningful) {
-                steer = clamp(err / 0.3, -1, 1);
+              if (input.pointer === "touch" || meaningful) {
+                // Full stick by about 23°, the same authority a held key has.
+                if (err >= 0.4) steer = 1;
+                else if (err <= -0.4) steer = -1;
+                else steer = err / 0.4;
               }
             }
           } else if (input.pointer === "keys") {
             steer = input.turn || 0;
             if (steer > 1) steer = 1;
             else if (steer < -1) steer = -1;
+          }
+          if (Math.hypot(p.x, p.y) > WARN_R && (steer > 0.15 || steer < -0.15)) {
+            steer = steer > 0 ? 1 : -1;
           }
         }
       } else {
@@ -772,22 +793,37 @@ export class GameSim {
   _bounds(p, dt) {
     const d = Math.hypot(p.x, p.y);
     p.edge = 0;
+    p.outside = false;
     if (p.isPlayer) p.rimCue = 0;
     if (d <= WARN_R || d < 1) return;
     const nx = p.x / d;
     const ny = p.y / d;
-    const t = (d - WARN_R) / (ARENA_R - WARN_R);
-    p.edge = t > 1 ? 1 : t;
+    let t = (d - WARN_R) / (ARENA_R - WARN_R);
+    if (t > 1) t = 1;
+    p.edge = t;
+    p.outside = true;
     if (p.isPlayer) p.rimCue = 1;
-    const nudge = (36 + 80 * p.edge * p.edge) * dt;
-    p.x -= nx * nudge;
-    p.y -= ny * nudge;
+    const outward = nx * Math.cos(p.heading) + ny * Math.sin(p.heading);
+    let pull = 90 + 140 * t;
+    if (outward > 0.15) pull += 80;
+    p.x -= nx * pull * dt;
+    p.y -= ny * pull * dt;
+    if (outward > 0) {
+      const shave = outward * p.speed * 0.5 * dt;
+      p.x -= nx * shave;
+      p.y -= ny * shave;
+    }
     const d2 = Math.hypot(p.x, p.y);
     const limit = ARENA_R - 10;
     if (d2 > limit) {
       const s = limit / d2;
       p.x *= s;
       p.y *= s;
+    }
+    if (Math.hypot(p.x, p.y) <= WARN_R) {
+      p.edge = 0;
+      p.outside = false;
+      if (p.isPlayer) p.rimCue = 0;
     }
   }
 
