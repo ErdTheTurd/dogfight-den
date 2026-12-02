@@ -7,8 +7,8 @@
   <title>Dogfight Den</title>
   <meta name="description" content="Dogfight Den is an original top-down dogfight. Steer a plane that never stops, grab a crate, and stay inside the circle." />
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-  <script type="module" crossorigin src="./assets/index-CCq2J3Ot.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-B03xsl6O.css">
+  <script type="module" crossorigin src="./assets/index-BEV_cEcD.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Btlvo5RR.css">
 </head>
 <body>
   <canvas id="c" aria-label="Dogfight Den arena"></canvas>
@@ -168,11 +168,21 @@
           <button id="shopAct" class="primary" type="button">Equip</button>
         </div>
         <div class="shop-lists">
-          <h3>Liveries</h3>
+          <div class="shop-tabs" id="shopTabs">
+            <button type="button" data-tab="skin">Paint</button>
+            <button type="button" data-tab="kit">Kits</button>
+            <button type="button" data-tab="up">Upgrades</button>
+            <button type="button" data-tab="trail">Trails</button>
+            <button type="button" data-tab="perk">Start</button>
+          </div>
           <div id="skinList" class="item-list"></div>
-          <h3>Kits</h3>
-          <p class="fine">One kit at a time. A longer burn, a tighter brake, a quicker gun, or a little more cloth. None of them aim for you.</p>
-          <div id="kitList" class="item-list"></div>
+          <div id="kitPane" hidden>
+            <p class="fine">One kit at a time. A longer burn, a tighter brake, a quicker gun, or a little more cloth.</p>
+            <div id="kitList" class="item-list"></div>
+          </div>
+          <div id="upList" class="item-list" hidden></div>
+          <div id="trailList" class="item-list" hidden></div>
+          <div id="perkList" class="item-list" hidden></div>
           <p class="fine">Kills, streaks, time in the air, and crates pay in coins. The purse stays in this browser.</p>
         </div>
       </div>
