@@ -51,6 +51,7 @@ export class Hud {
     this.lifeLine = root.querySelector("#lifeLine");
     this.matchLine = root.querySelector("#matchLine");
     this.count = root.querySelector("#countdown");
+    this.again = root.querySelector("#again");
     this.bestTitle = root.querySelector("#bestTitle");
     this.bestDebrief = root.querySelector("#bestDebrief");
     this.dScore = root.querySelector("#dScore");
@@ -128,7 +129,7 @@ export class Hud {
       this.burnFill.style.width = bp + "%";
     }
     this.text(this.cover, p.hidden ? "In cover" : "");
-    const showEdge = p.alive && p.edge > 0.18;
+    const showEdge = p.alive && (p.edge > 0.02 || p.rimCue > 0.08);
     if (this.edge.hidden === showEdge) this.edge.hidden = !showEdge;
 
     this.boardAcc += dt;
@@ -152,14 +153,20 @@ export class Hud {
     const lk = p.lastLifeKills | 0;
     const life = lk + (lk === 1 ? " kill this life" : " kills this life") + " · streak " + (p.lastStreak | 0);
     this.text(this.lifeLine, life);
-    this.text(this.matchLine, "Match score " + fmt(p.score));
+    this.text(this.matchLine, "Score " + fmt(p.score));
+    const locked = p.respawn > p.flyAt;
+    if (this.again && this.again.disabled !== locked) this.again.disabled = locked;
     const tenths = p.respawn > 0 ? (p.respawn * 10) | 0 : 0;
-    if (tenths !== this.tenths) {
+    if (tenths !== this.tenths || this.edgeLocked !== locked) {
       this.tenths = tenths;
-      const whole = (tenths / 10) | 0;
-      const frac = tenths % 10;
-      this.count.textContent = "Back in " + whole + "." + frac;
-      this.cache.countdown = this.count.textContent;
+      this.edgeLocked = locked;
+      if (!locked) {
+        this.count.textContent = "";
+      } else {
+        const whole = (tenths / 10) | 0;
+        const frac = tenths % 10;
+        this.count.textContent = "Fly again in " + whole + "." + frac;
+      }
     }
   }
 
