@@ -3,7 +3,9 @@
  * The object returned is reused. Nothing here touches the sim.
  *
  * SimInput:
- *   usePointer  aim with aimX/aimY in world space (mouse or a held touch)
+ *   pointer     "keys" | "mouse" | "touch" | "none"
+ *   usePointer  aim with aimX/aimY in world space
+ *   mouseActive the mouse moved in the last fraction of a second
  *   aimX, aimY
  *   turn        -1..1 when the keyboard is steering
  *   burn, brake booleans
@@ -15,13 +17,17 @@ export class Input {
     this.burnBtn = burnBtn;
     this.brakeBtn = brakeBtn;
     this.out = {
+      pointer: "none",
       usePointer: false,
+      mouseActive: false,
       aimX: 0,
       aimY: 0,
       turn: 0,
       burn: false,
       brake: false,
     };
+    this.chosen = "none";
+    this.lastMouseMove = 0;
     this.sx = 0;
     this.sy = 0;
     this.kind = "none";
@@ -95,10 +101,12 @@ export class Input {
       case "ArrowLeft":
       case "KeyA":
         this.left = down;
+        if (down) this.chosen = "keys";
         break;
       case "ArrowRight":
       case "KeyD":
         this.right = down;
+        if (down) this.chosen = "keys";
         break;
       case "ArrowUp":
       case "KeyW":
@@ -129,6 +137,7 @@ export class Input {
       this.touching = true;
       this.touchId = e.pointerId;
       this.kind = "touch";
+      this.chosen = "touch";
       this.localPos(e);
       return;
     }
@@ -146,6 +155,8 @@ export class Input {
       return;
     }
     this.kind = "mouse";
+    this.chosen = "mouse";
+    this.lastMouseMove = performance.now();
     this.mouseInside = true;
     this.localPos(e);
   }
@@ -172,17 +183,26 @@ export class Input {
     const out = this.out;
     const turn = (this.right ? 1 : 0) - (this.left ? 1 : 0);
     const keys = this.left || this.right;
+    const mouseActive = performance.now() - this.lastMouseMove < 160;
     if (keys) {
+      out.pointer = "keys";
       out.usePointer = false;
+      out.mouseActive = false;
       out.turn = turn;
-    } else if (this.kind === "touch" && this.touching) {
+    } else if (this.touching) {
+      out.pointer = "touch";
       out.usePointer = true;
+      out.mouseActive = false;
       out.turn = 0;
-    } else if (this.kind === "mouse" && this.mouseInside) {
+    } else if (this.chosen === "mouse" && this.mouseInside) {
+      out.pointer = "mouse";
       out.usePointer = true;
+      out.mouseActive = mouseActive;
       out.turn = 0;
     } else {
+      out.pointer = "none";
       out.usePointer = false;
+      out.mouseActive = false;
       out.turn = 0;
     }
     const z = zoom || 1;

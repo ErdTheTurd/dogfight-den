@@ -242,6 +242,19 @@ canvas {
 }
 
 #score { font-variant-numeric: tabular-nums; font-size: 22px; letter-spacing: 0.02em; }
+.purse {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+}
+.coin { width: 18px; height: 18px; display: block; flex: 0 0 auto; }
+.purse-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 #streak { color: var(--accent); font-size: 14px; }
 #cover { color: var(--blue); font-size: 13px; }
 #weapon { font-size: 14px; }
@@ -285,6 +298,7 @@ canvas {
 }
 
 body.pads .pad { display: grid; }
+body:not([data-phase="play"]) .pad { display: none; }
 
 .pad.held {
   background-color: var(--accent);
@@ -541,13 +555,13 @@ input[type="text"], input:not([type]) {
   .board { width: 150px; padding: 6px; }
   .board li { font-size: 12px; gap: 4px; }
   .feed { max-width: 42vw; }
-  .card { padding: 16px 14px 12px; box-shadow: 4px 4px 0 var(--ink); }
+  .card { padding: 22px max(36px, 12%) 20px; box-shadow: 4px 4px 0 var(--ink); }
 }
 
 @media (max-height: 520px) {
   .wordmark { font-size: 40px; }
   .lede, .fine, .controls { display: none; }
-  .card { padding: 12px 14px; }
+  .card { padding: 14px max(36px, 12%) 12px; }
   .mark { display: none; }
   #hint { display: none; }
 }
@@ -556,6 +570,163 @@ input[type="text"], input:not([type]) {
   body.pads .instrument { left: 92px; right: 92px; padding: 6px 8px; }
   .pad { width: 74px; height: 74px; }
   #score { font-size: 18px; }
+}
+
+.shop {
+  align-items: stretch;
+  justify-content: center;
+  background: rgba(36, 28, 22, 0.34);
+}
+
+.shop-sheet {
+  pointer-events: auto;
+  width: min(920px, 100%);
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background-color: var(--paper);
+  background-image: url("./paper.svg");
+  background-size: 150px 150px;
+  border: 3px solid var(--ink);
+  box-shadow: 7px 5px 0 var(--ink);
+  padding: 14px 14px 16px;
+}
+
+.shop-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.shop-bar h2 {
+  margin: 0;
+  flex: 1;
+  font-family: var(--display);
+  font-size: clamp(28px, 4vw, 40px);
+  font-weight: 400;
+  line-height: 1;
+}
+
+.shop-bar .ghost { min-height: 40px; padding: 6px 12px; }
+
+.coin-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-family: var(--display);
+  font-size: 28px;
+  line-height: 1;
+}
+
+.coin-chip .coin { width: 26px; height: 26px; }
+
+.shop-body {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.shop-stage { display: flex; flex-direction: column; gap: 8px; }
+
+#shopPreview {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 168px;
+  display: block;
+  cursor: default;
+  touch-action: auto;
+  background: var(--field);
+  border: 2px solid var(--ink);
+}
+
+.shop-name {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 32px;
+  line-height: 1;
+}
+
+#shopBlurb { margin: 0; font-size: 15px; line-height: 1.35; }
+
+.shop-lists h3 {
+  margin: 10px 0 6px;
+  font-family: var(--cond);
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.shop-lists h3:first-child { margin-top: 0; }
+
+.item-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 100%;
+  padding-right: 6px;
+}
+
+.item {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 8px;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 16px;
+}
+
+.item .chip { width: 48px; height: 28px; }
+.item-name { font-weight: 700; min-width: 0; }
+.item-price, #shopAct, .coin-chip, #purseHud, #purseTitle, #purseDead {
+  font-family: var(--display);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+.item-price {
+  font-weight: 400;
+  font-size: 18px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--muted);
+}
+.item.on { background: #f6edd9; }
+.item.sel { outline: 2px solid var(--blue); outline-offset: -2px; }
+
+#openShop { width: 100%; margin-top: 8px; }
+
+@media (max-width: 720px) {
+  .shop { padding-top: 58px; }
+  .shop-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .shop-sheet {
+    box-shadow: 4px 4px 0 var(--ink);
+    height: calc(100dvh - 74px);
+    max-height: calc(100dvh - 74px);
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .shop-stage { flex: 0 0 auto; }
+  .shop-lists { flex: 1 1 auto; min-height: 0; overflow: auto; overflow-x: hidden; padding-bottom: 8px; }
+  #shopPreview { height: 112px; }
+  .coin-chip { font-size: 22px; }
+  .shop-name { font-size: 26px; }
+  #shopBlurb { font-size: 14px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

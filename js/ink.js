@@ -445,14 +445,16 @@ function layoutPlane(id) {
   }
 }
 
-function noseArt(ctx, id) {
+function noseArt(ctx, p) {
+  const id = p.id | 0;
   ctx.save();
   ctx.translate(2.5, -6.2);
   ctx.rotate((hash(id + 8) - 0.5) * 0.4);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.lineWidth = 1.15;
-  const k = id % 6;
+  let k = (p.mark | 0) % 6;
+  if (k < 0) k += 6;
   if (k === 0) {
     ctx.beginPath();
     for (let i = 0; i < 5; i++) {
@@ -582,7 +584,7 @@ export function paintInkPlane(ctx, p, time, reduced) {
 
   ctx.strokeStyle = p.trim || INK;
   ctx.fillStyle = p.trim || INK;
-  noseArt(ctx, id);
+  noseArt(ctx, p);
 
   ctx.strokeStyle = p.trim || INK;
   ctx.lineWidth = 1.4;
