@@ -49,6 +49,13 @@ button {
 
 button:hover { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--ink); }
 button:active { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--ink); }
+button:disabled,
+button:disabled:hover,
+button:disabled:active {
+  cursor: default;
+  opacity: 0.55;
+  transform: none;
+}
 button:focus-visible, input:focus-visible {
   outline: 2px solid var(--blue);
   outline-offset: 2px;
@@ -262,13 +269,13 @@ canvas {
   width: 84px;
   height: 84px;
   place-items: center;
-  border-radius: 0;
   border: none;
+  border-radius: 0;
   background-color: var(--paper);
-  background-image: url("./blob.svg");
-  background-repeat: no-repeat;
-  background-size: 100% 100%;
-  box-shadow: 3px 4px 0 var(--ink);
+  background-image: none;
+  box-shadow: none;
+  -webkit-mask: url("./blob.svg") center / 100% 100% no-repeat;
+  mask: url("./blob.svg") center / 100% 100% no-repeat;
   font-family: var(--cond);
   font-weight: 700;
   font-size: 15px;
@@ -474,7 +481,14 @@ input[type="text"], input:not([type]) {
   flex: none;
 }
 
-#lifeLine, #matchLine { margin: 0 0 4px; font-weight: 700; }
+#lifeLine { margin: 0 0 4px; font-weight: 700; }
+#matchLine {
+  margin: 4px 0 2px;
+  font-family: var(--display);
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1;
+}
 #countdown { margin-top: 8px; }
 
 .stats {

@@ -224,7 +224,7 @@ function frame(now) {
   }
 
   const alpha = app.phase === "pause" ? 1 : app.acc / STEP;
-  app.renderer.showReticle = app.phase === "play" && app.input.kind === "mouse" && app.input.mouseInside;
+  app.renderer.showReticle = app.phase === "play" && app.input.kind === "mouse" && app.input.mouseInside && !document.body.classList.contains("pads");
   app.renderer.retX = app.input.sx;
   app.renderer.retY = app.input.sy;
   app.renderer.drain();
@@ -281,6 +281,13 @@ function boot() {
     $("muteBtn").textContent = "Muted";
     $("muteBtn").setAttribute("aria-pressed", "true");
   }
+
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const applyMotion = () => {
+    sim.reducedMotion = motion.matches;
+  };
+  applyMotion();
+  motion.addEventListener("change", applyMotion);
 
   const pads = window.matchMedia("(pointer: coarse), (max-width: 900px)");
   const applyPads = () => document.body.classList.toggle("pads", pads.matches);

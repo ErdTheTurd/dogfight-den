@@ -221,8 +221,14 @@ export function paintField(ctx, paper, camX, camY, halfW, halfH, edge) {
   }
   ctx.restore();
 
+  ctx.beginPath();
+  ctx.arc(0, 0, ARENA_R - 2, 0, TAU);
+  ctx.arc(0, 0, WARN_R + 6, 0, TAU, true);
+  ctx.fillStyle = edge > 0.05 ? "rgba(122,52,28,0.34)" : "rgba(122,52,28,0.18)";
+  ctx.fill("evenodd");
+
   ctx.lineCap = "round";
-  ctx.strokeStyle = edge > 0.2 ? "rgba(122,52,28,0.75)" : "rgba(122,52,28,0.38)";
+  ctx.strokeStyle = edge > 0.2 ? "rgba(122,52,28,0.9)" : "rgba(122,52,28,0.55)";
   ctx.lineWidth = 1.7;
   for (let i = 0; i < 42; i++) {
     if (hash(i * 9) < 0.16) continue;
@@ -239,12 +245,12 @@ export function paintField(ctx, paper, camX, camY, halfW, halfH, edge) {
 
   traceLoop(ctx, 0, 0, WARN_R, WARN_R, 0, 8, 48, 8);
   ctx.strokeStyle = "#7a341c";
-  ctx.lineWidth = 1.8;
+  ctx.lineWidth = edge > 0.05 ? 3.4 : 2.4;
   ctx.stroke();
 
   traceLoop(ctx, 0, 0, ARENA_R, ARENA_R, 0, 4, 56, 11);
-  ctx.strokeStyle = "#5a4632";
-  ctx.lineWidth = 6;
+  ctx.strokeStyle = "#3a2a22";
+  ctx.lineWidth = 8;
   ctx.stroke();
   traceLoop(ctx, 0, 0, ARENA_R + 3, ARENA_R - 2, 0.01, 6, 48, 9);
   ctx.strokeStyle = "rgba(42,33,24,0.35)";

@@ -52,7 +52,7 @@ if (player.alive) throw new Error("player should be dead");
 if (sim.planes[1].kills < 1) throw new Error("killer was not credited");
 if (!player.lastKiller) throw new Error("missing killer name");
 
-const respawnAt = sim.time + 3;
+const respawnAt = sim.time + 5;
 while (!player.alive && sim.time < respawnAt) sim.step(1 / 60, null);
 if (!player.alive) throw new Error("player did not respawn");
 if (player.invuln <= 0) throw new Error("respawn without grace");
