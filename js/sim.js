@@ -121,7 +121,7 @@ function makePlane(id) {
     lifeKills: 0, lifeScore: 0,
     lastLifeKills: 0, lastLifeScore: 0, lastStreak: 0,
     lastKiller: "", lastKillerColor: "#241c16", lastPts: 0, deathCause: "",
-    fuel: 1, burning: false, burnRamp: 0,
+    fuel: 1, burning: false, burnRamp: 0, burnCut: 0,
     gunMod: 0, weaponT: 0, shieldT: 0, shieldHp: 0, overT: 0,
     flyAt: 0,
     fireCd: 0, missileCd: 0, mineCd: 0,     flash: 0, hitFlash: 0,
@@ -162,6 +162,9 @@ export class GameSim {
     this.crateT = 1.2;
     this.recruitT = 2;
     this.diff = 0.28;
+    this._chaseCap = 0;
+    this._chaseOn = false;
+    this._chaseErr = 0;
     this._build();
   }
 
@@ -424,6 +427,12 @@ export class GameSim {
         x = px;
         y = py;
       }
+      const cap = WARN_R * 0.7;
+      const rr = Math.hypot(x, y);
+      if (rr > cap) {
+        x *= cap / rr;
+        y *= cap / rr;
+      }
     }
     p.x = p.px = x;
     p.y = p.py = y;
@@ -445,6 +454,7 @@ export class GameSim {
     p.fuel = 1;
     p.burning = false;
     p.burnRamp = 0;
+    p.burnCut = 0;
     p.gunMod = 0;
     p.weaponT = 0;
     p.shieldT = 0;
@@ -770,6 +780,13 @@ export class GameSim {
           if (Math.hypot(p.x, p.y) > WARN_R && (steer > 0.15 || steer < -0.15)) {
             steer = steer > 0 ? 1 : -1;
           }
+          this._chaseCap = 0;
+          this._chaseOn = false;
+          if (p.burnRamp > 0.15) this._burnChase(p);
+          if (this._chaseErr < 0.44 && this._chaseErr > -0.44 && this._chaseOn) {
+            const bend = clamp(this._chaseErr / 0.4, -1, 1);
+            steer = clamp(steer * 0.7 + bend * 0.3, -1, 1);
+          }
         }
       } else {
         updateBot(this, p, dt, diff);
@@ -804,14 +821,21 @@ export class GameSim {
 
       const drain = kit ? kit.fuelDrain : 1.15;
       const fill = kit ? kit.fuelFill : 2.05;
-      if (burn && p.fuel > 0.03) {
+      const dist = Math.hypot(p.x, p.y);
+      const fromRim = WARN_R - dist;
+      const radial = dist > 1 ? (p.x * Math.cos(p.heading) + p.y * Math.sin(p.heading)) / dist : 0;
+      if (p.isPlayer && fromRim < 250 && radial > 0.05) p.burnCut = 1;
+      else if (p.burnCut && (fromRim > 280 || radial < -0.28)) p.burnCut = 0;
+      const burnOut = p.isPlayer && p.burnCut > 0;
+      if (burn && p.fuel > 0.03 && !burnOut) {
         p.burnRamp += dt / 0.3;
         if (p.burnRamp > 1) p.burnRamp = 1;
         p.burning = true;
         p.fuel -= dt / drain;
         if (p.fuel < 0) p.fuel = 0;
       } else {
-        p.burnRamp -= dt / 0.16;
+        const drop = burnOut ? dt / 0.1 : dt / 0.16;
+        p.burnRamp -= drop;
         if (p.burnRamp < 0) p.burnRamp = 0;
         p.burning = p.burnRamp > 0.04;
         p.fuel += dt / fill;
@@ -821,6 +845,7 @@ export class GameSim {
       let spd = BASE_SPEED * p.speedMul;
       if (over) spd *= 1.22;
       spd *= 1 + 0.3 * p.burnRamp;
+      if (p.isPlayer && this._chaseCap > 0 && spd > this._chaseCap) spd = this._chaseCap;
       if (brake) spd *= 0.38;
       p.speed = spd;
       p.x += Math.cos(p.heading) * spd * dt;
@@ -855,6 +880,39 @@ export class GameSim {
     p.y += sy * dt;
   }
 
+  _burnChase(p) {
+    let best = null;
+    let bestAbs = 0.44;
+    let bestD = 0;
+    const ps = this.planes;
+    for (let i = 0; i < ps.length; i++) {
+      const o = ps[i];
+      if (!o.alive || o.id === p.id || o.invuln > 0.2) continue;
+      const dx = o.x - p.x;
+      const dy = o.y - p.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > 720 * 720 || d2 < 40 * 40) continue;
+      const err = angDiff(Math.atan2(dy, dx), p.heading);
+      const a = err < 0 ? -err : err;
+      if (a < bestAbs) {
+        bestAbs = a;
+        best = o;
+        bestD = Math.sqrt(d2);
+      }
+    }
+    if (!best) return;
+    const leadT = bestD < 700 ? (bestD / 700) * 0.45 : 0.45;
+    const tx = best.x + Math.cos(best.heading) * best.speed * leadT;
+    const ty = best.y + Math.sin(best.heading) * best.speed * leadT;
+    this._chaseErr = angDiff(Math.atan2(ty - p.y, tx - p.x), p.heading);
+    this._chaseOn = true;
+    if (bestD < 300) {
+      const cap = best.speed * 1.15;
+      const floor = BASE_SPEED * p.speedMul;
+      this._chaseCap = cap > floor ? cap : floor;
+    }
+  }
+
   _bounds(p, dt) {
     let d = Math.hypot(p.x, p.y);
     p.edge = 0;
@@ -876,10 +934,11 @@ export class GameSim {
         p.outside = true;
         if (p.isPlayer) p.rimCue = 1;
       }
-      if (past || (outward > 0.2 && p.burnRamp > 0.12)) {
-        let rate = past ? 2.4 + 2.0 * t : 1.5 * ((d - approach) / 220);
+      if (past || p.burnCut || (outward > 0.2 && p.burnRamp > 0.12)) {
+        let rate = past ? 2.6 + 2.0 * t : 2.4;
         if (outward > 0.15) rate += 3.1 * outward;
-        if (p.burnRamp > 0.15 && outward > 0.1) rate += 2.2 * p.burnRamp;
+        if (p.burnCut && outward > 0.05) rate += 3.6;
+        if (p.burnRamp > 0.15 && outward > 0.1) rate += 1.4 * p.burnRamp;
         const step = rate * dt;
         if (err > step) p.heading += step;
         else if (err < -step) p.heading -= step;

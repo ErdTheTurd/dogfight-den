@@ -237,11 +237,13 @@ for (let i = 0; i < 100; i++) {
 }
 if (half < 0 || half > 1.25) throw new Error("mouse half turn took " + half);
 
-flyer.x = flyer.px = -500;
+flyer.x = flyer.px = -200;
 flyer.y = flyer.py = 0;
 flyer.heading = 0;
 flyer.angVel = 3.2;
 flyer.bank = 1;
+flyer.burnCut = 0;
+flyer.burnRamp = 0;
 for (let i = 0; i < 12; i++) {
   rim.step(1 / 60, {
     pointer: "none",
@@ -255,6 +257,13 @@ for (let i = 0; i < 12; i++) {
   });
 }
 if (Math.abs(flyer.angVel) > 0.02) throw new Error("idle did not settle " + flyer.angVel);
+flyer.x = flyer.px = -650;
+flyer.y = flyer.py = 0;
+flyer.heading = 0;
+flyer.angVel = 0;
+flyer.burnCut = 0;
+flyer.burnRamp = 0;
+flyer.outside = false;
 const settled = flyer.heading;
 for (let i = 0; i < 180; i++) {
   rim.step(1 / 60, {
@@ -317,6 +326,44 @@ for (let i = 0; i < 240 && mark.alive; i++) {
   });
 }
 if (mark.alive || shooter.kills < 1) throw new Error("aim-at-bot produced no kill");
+
+let respawnCards = 0;
+for (let n = 0; n < 50; n++) {
+  const g = new GameSim(300 + n);
+  g.startSortie("Again");
+  const pilot = g.player;
+  pilot.alive = false;
+  pilot.hp = 0;
+  pilot.respawn = 0;
+  pilot.flyAt = 0;
+  const deaths = pilot.deaths;
+  respawnCards += 1;
+  g.forceRespawn(pilot);
+  const placed = Math.hypot(pilot.x, pilot.y);
+  if (placed > WARN_R * 0.7) throw new Error("respawn " + n + " outside at " + placed);
+  if (pilot.invuln < 3.5) throw new Error("respawn " + n + " has no grace");
+  if (!pilot.alive) throw new Error("respawn " + n + " did not revive");
+  let phase = "play";
+  for (let i = 0; i < 30; i++) {
+    g.step(1 / 60, {
+      pointer: "mouse",
+      usePointer: true,
+      mouseActive: true,
+      aimX: pilot.x + 700,
+      aimY: pilot.y,
+      turn: 0,
+      burn: true,
+      brake: false,
+    });
+    if (!pilot.alive && phase === "play") {
+      phase = "dead";
+      respawnCards += 1;
+    }
+  }
+  if (pilot.deaths !== deaths) throw new Error("respawn " + n + " died again");
+  if (Math.hypot(pilot.x, pilot.y) > WARN_R + 20) throw new Error("respawn " + n + " burned out");
+}
+if (respawnCards !== 50) throw new Error("death cards " + respawnCards);
 
 console.log("smoke ok", {
   titleKills,
