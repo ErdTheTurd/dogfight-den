@@ -670,7 +670,7 @@ export class Renderer {
       const ny = y - 26 / z;
       ctx.fillStyle = INK;
       ctx.fillText(p.name, x, ny);
-      const hp = p.hp / PLANE_HP;
+      const hp = p.hp / (p.maxHp || PLANE_HP);
       const w = 30 / z;
       const bar = 3.2 / z;
       ctx.fillStyle = "rgba(36,28,22,0.18)";

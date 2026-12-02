@@ -86,6 +86,21 @@ export class Shop {
       for (let i = 0; i < buttons.length; i++) {
         buttons[i].addEventListener("click", () => this.showTab(buttons[i].dataset.tab));
       }
+      tabs.addEventListener("keydown", (e) => {
+        const list = tabs.querySelectorAll('[role="tab"]');
+        let index = -1;
+        for (let i = 0; i < list.length; i++) if (list[i] === document.activeElement) index = i;
+        if (index < 0) return;
+        let next = -1;
+        if (e.key === "ArrowRight" || e.key === "ArrowDown") next = (index + 1) % list.length;
+        else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = (index - 1 + list.length) % list.length;
+        else if (e.key === "Home") next = 0;
+        else if (e.key === "End") next = list.length - 1;
+        if (next < 0 || next === index) return;
+        e.preventDefault();
+        list[next].focus();
+        this.showTab(list[next].dataset.tab);
+      });
     }
     el("shopAct").addEventListener("click", () => this.act());
     this.showTab("skin");
@@ -95,9 +110,16 @@ export class Shop {
     this.tab = tab || "skin";
     this.kind = this.tab;
     const buttons = el("shopTabs") ? el("shopTabs").querySelectorAll("button") : [];
+    let selected = null;
     for (let i = 0; i < buttons.length; i++) {
-      buttons[i].classList.toggle("on", buttons[i].dataset.tab === this.tab);
+      const on = buttons[i].dataset.tab === this.tab;
+      buttons[i].classList.toggle("on", on);
+      buttons[i].setAttribute("aria-selected", on ? "true" : "false");
+      buttons[i].tabIndex = on ? 0 : -1;
+      if (on) selected = buttons[i];
     }
+    const tabs = el("shopTabs");
+    if (selected && tabs && tabs.contains(document.activeElement)) selected.focus();
     const panes = {
       skin: el("skinList"),
       kit: el("kitPane"),
