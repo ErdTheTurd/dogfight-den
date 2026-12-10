@@ -44,7 +44,6 @@ export class Hud {
     this.weaponFill = root.querySelector("#weaponFill");
     this.burnFill = root.querySelector("#burnFill");
     this.cover = root.querySelector("#cover");
-    this.edge = root.querySelector("#edgeWarn");
     this.hint = root.querySelector("#hint");
     this.killerName = root.querySelector("#killerName");
     this.killerSwatch = root.querySelector("#killerSwatch");
@@ -143,8 +142,6 @@ export class Hud {
       this.burnFill.style.width = bp + "%";
     }
     this.text(this.cover, p.hidden ? "In cover" : "");
-    const showEdge = p.alive && p.outside;
-    if (this.edge.hidden === showEdge) this.edge.hidden = !showEdge;
 
     this.boardAcc += dt;
     if (this.boardAcc >= 0.2) {

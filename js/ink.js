@@ -3,7 +3,7 @@
  * but the pen does not hit the same point twice. No per-frame allocations.
  */
 
-import { ARENA_R, CRATE_COLOR, WARN_R } from "./content.js";
+import { CHUNK, CRATE_COLOR } from "./content.js";
 import { TAU } from "./math.js";
 
 export const INK = "#2a2118";
@@ -25,55 +25,6 @@ const PLANE = new Float32Array([
 const PLANE_N = PLANE.length / 2;
 const PTS = new Float32Array(PLANE.length);
 const LOOP = new Float32Array(160);
-
-const STAIN_N = 8;
-const STAINS = new Float32Array(STAIN_N * 5);
-const TUFT_N = 22;
-const TUFTS = new Float32Array(TUFT_N * 3);
-const SCRIBBLE_N = 4;
-const SCRIBBLE_PTS = 7;
-const SCRIBBLES = new Float32Array(SCRIBBLE_N * SCRIBBLE_PTS * 2);
-
-function fillSeed(start) {
-  let s = start | 0;
-  return function rnd() {
-    s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-{
-  const rnd = fillSeed(19);
-  for (let i = 0; i < STAIN_N; i++) {
-    const a = rnd() * TAU;
-    const r = rnd() * (ARENA_R - 120);
-    STAINS[i * 5] = Math.cos(a) * r;
-    STAINS[i * 5 + 1] = Math.sin(a) * r;
-    STAINS[i * 5 + 2] = 70 + rnd() * 180;
-    STAINS[i * 5 + 3] = 40 + rnd() * 110;
-    STAINS[i * 5 + 4] = rnd() * Math.PI;
-  }
-  for (let i = 0; i < TUFT_N; i++) {
-    const a = rnd() * TAU;
-    const r = 60 + rnd() * (ARENA_R - 140);
-    TUFTS[i * 3] = Math.cos(a) * r;
-    TUFTS[i * 3 + 1] = Math.sin(a) * r;
-    TUFTS[i * 3 + 2] = rnd() * TAU;
-  }
-  for (let s = 0; s < SCRIBBLE_N; s++) {
-    let x = (rnd() - 0.5) * ARENA_R * 1.4;
-    let y = (rnd() - 0.5) * ARENA_R * 1.4;
-    const dir = rnd() * TAU;
-    for (let p = 0; p < SCRIBBLE_PTS; p++) {
-      SCRIBBLES[(s * SCRIBBLE_PTS + p) * 2] = x;
-      SCRIBBLES[(s * SCRIBBLE_PTS + p) * 2 + 1] = y;
-      x += Math.cos(dir + (rnd() - 0.5) * 1.2) * (80 + rnd() * 140);
-      y += Math.sin(dir + (rnd() - 0.5) * 1.2) * (80 + rnd() * 140);
-    }
-  }
-}
 
 export function hash(n) {
   n = n | 0;
@@ -146,130 +97,420 @@ export function makePaperTile() {
   return c;
 }
 
-export function paintField(ctx, paper, camX, camY, halfW, halfH, edge) {
-  traceLoop(ctx, 0, 0, ARENA_R, ARENA_R, 0, 3, 56, 12);
-  ctx.fillStyle = FIELD;
-  ctx.fill();
+/** Muted pond wash, still inside the warm paper palette. */
+const WATER = "#b3b49a";
+const WATER_INK = "rgba(62,72,58,0.62)";
+const TREE = "#a19260";
+const ROOF = "#b0805c";
 
-  ctx.save();
-  traceLoop(ctx, 0, 0, ARENA_R - 2, ARENA_R - 2, 0, 3, 56, 12);
-  ctx.clip();
+function h2(i, j, k) {
+  return hash(Math.imul(i | 0, 73856093) ^ Math.imul(j | 0, 19349663) ^ Math.imul(k | 0, 83492791));
+}
 
-  for (let i = 0; i < STAIN_N; i++) {
-    const x = STAINS[i * 5];
-    const y = STAINS[i * 5 + 1];
-    traceLoop(ctx, x, y, STAINS[i * 5 + 2], STAINS[i * 5 + 3], STAINS[i * 5 + 4], 30 + i * 9, 16, 14);
-    ctx.fillStyle = i % 2 === 0 ? FIELD_DARK : FIELD_LIGHT;
+function seedOf(i, j, k) {
+  return (h2(i, j, k) * 1e6) | 0;
+}
+
+const LAKE = { on: false, x: 0, y: 0, rx: 0, ry: 0, rot: 0 };
+
+/** Lake for chunk (i, j) in chunk-local units, written into LAKE. */
+function lakeOf(i, j) {
+  LAKE.on = h2(i, j, 20) < 0.16 && !(i === 0 && j === 0);
+  if (!LAKE.on) return LAKE;
+  LAKE.x = 330 + h2(i, j, 23) * 364;
+  LAKE.y = 330 + h2(i, j, 24) * 364;
+  LAKE.rx = 130 + h2(i, j, 25) * 110;
+  LAKE.ry = 85 + h2(i, j, 26) * 70;
+  LAKE.rot = h2(i, j, 27) * Math.PI;
+  return LAKE;
+}
+
+function inLake(lake, x, y, pad) {
+  if (!lake.on) return false;
+  const dx = x - lake.x;
+  const dy = y - lake.y;
+  const co = Math.cos(lake.rot);
+  const si = Math.sin(lake.rot);
+  const lx = (dx * co + dy * si) / (lake.rx + pad);
+  const ly = (-dx * si + dy * co) / (lake.ry + pad);
+  return lx * lx + ly * ly < 1;
+}
+
+function nodeX(i, j) {
+  return 220 + h2(i, j, 30) * 584;
+}
+
+function nodeY(i, j) {
+  return 220 + h2(i, j, 31) * 584;
+}
+
+function hasLake(i, j) {
+  return h2(i, j, 20) < 0.16 && !(i === 0 && j === 0);
+}
+
+/** Sector names read like a pilot's chart: E3 N2. Home is chunk (0, 0). */
+const NAMES = new Map();
+
+export function sectorName(i, j) {
+  const key = i * 100003 + j;
+  let name = NAMES.get(key);
+  if (name) return name;
+  if (i === 0 && j === 0) name = "Home";
+  else name = (i >= 0 ? "E" + i : "W" + -i) + " " + (j <= 0 ? "N" + -j : "S" + j);
+  // Bounded so a long flight cannot grow it forever.
+  if (NAMES.size > 256) NAMES.clear();
+  NAMES.set(key, name);
+  return name;
+}
+
+function patches(ctx, i, j, ox, oy) {
+  for (let b = 0; b < 3; b++) {
+    const x = ox + 80 + h2(i, j, 10 + b) * 864;
+    const y = oy + 80 + h2(i, j, 13 + b) * 864;
+    const rx = 110 + h2(i, j, 16 + b) * 200;
+    const ry = 70 + h2(i, j, 19 + b * 7) * 140;
+    traceLoop(ctx, x, y, rx, ry, h2(i, j, 40 + b) * Math.PI, seedOf(i, j, 50 + b), 16, 16);
+    ctx.fillStyle = h2(i, j, 60 + b) > 0.5 ? FIELD_DARK : FIELD_LIGHT;
     ctx.fill();
   }
-
-  if (paper) {
-    const tile = 256;
-    const left = camX - halfW;
-    const top = camY - halfH;
-    const x0 = Math.floor(left / tile) * tile;
-    const y0 = Math.floor(top / tile) * tile;
-    const right = camX + halfW;
-    const bot = camY + halfH;
-    ctx.save();
-    ctx.globalAlpha = 0.5;
-    for (let x = x0; x < right; x += tile) {
-      for (let y = y0; y < bot; y += tile) ctx.drawImage(paper, x, y);
+  const lake = lakeOf(i, j);
+  if (lake.on) {
+    const seed = seedOf(i, j, 70);
+    traceLoop(ctx, ox + lake.x, oy + lake.y, lake.rx, lake.ry, lake.rot, seed, 22, 26);
+    ctx.fillStyle = WATER;
+    ctx.fill();
+    ctx.strokeStyle = WATER_INK;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    traceLoop(ctx, ox + lake.x, oy + lake.y, lake.rx * 0.8, lake.ry * 0.76, lake.rot + 0.05, seed + 7, 18, 20);
+    ctx.strokeStyle = "rgba(62,72,58,0.28)";
+    ctx.lineWidth = 1.3;
+    ctx.setLineDash([12, 10]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = "rgba(244,239,228,0.7)";
+    ctx.lineWidth = 1.6;
+    for (let r = 0; r < 3; r++) {
+      const x = ox + lake.x + (h2(i, j, 71 + r) - 0.5) * lake.rx;
+      const y = oy + lake.y + (h2(i, j, 74 + r) - 0.5) * lake.ry * 0.8;
+      ctx.beginPath();
+      ctx.moveTo(x - 14, y);
+      ctx.quadraticCurveTo(x - 7, y - 4, x, y);
+      ctx.quadraticCurveTo(x + 7, y + 4, x + 14, y);
+      ctx.stroke();
     }
-    ctx.restore();
+    return;
   }
-
-  ctx.strokeStyle = "rgba(42,33,24,0.24)";
-  ctx.lineWidth = 1.7;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  for (let s = 0; s < SCRIBBLE_N; s++) {
+  const kind = h2(i, j, 21);
+  if (kind < 0.26) {
+    // Contoured hill.
+    const x = ox + 260 + h2(i, j, 80) * 504;
+    const y = oy + 260 + h2(i, j, 81) * 504;
+    const r0 = 90 + h2(i, j, 82) * 90;
+    ctx.strokeStyle = "rgba(74,58,36,0.34)";
+    ctx.lineWidth = 1.5;
+    for (let k = 0; k < 4; k++) {
+      const s = 1 - k * 0.24;
+      traceLoop(ctx, x + k * 6, y - k * 5, r0 * 1.3 * s, r0 * s, 0.4, seedOf(i, j, 83 + k), 18, 14 * s);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    for (let p = 0; p < SCRIBBLE_PTS; p++) {
-      const o = (s * SCRIBBLE_PTS + p) * 2;
-      if (p === 0) ctx.moveTo(SCRIBBLES[o], SCRIBBLES[o + 1]);
-      else ctx.lineTo(SCRIBBLES[o], SCRIBBLES[o + 1]);
+    for (let k = 0; k < 9; k++) {
+      const a = 0.4 + k * 0.17;
+      const hx = x + Math.cos(a) * r0 * 1.15;
+      const hy = y + Math.sin(a) * r0 * 0.9;
+      ctx.moveTo(hx, hy);
+      ctx.lineTo(hx + 7, hy + 9);
     }
     ctx.stroke();
-  }
-
-  traceLoop(ctx, 0, 0, 720, 700, 0.2, 15, 40, 10);
-  ctx.strokeStyle = "rgba(42,33,24,0.12)";
-  ctx.lineWidth = 1.4;
-  ctx.setLineDash([10, 14, 4, 16]);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  ctx.strokeStyle = "rgba(74,58,36,0.55)";
-  ctx.lineWidth = 1.55;
-  for (let i = 0; i < TUFT_N; i++) {
-    const x = TUFTS[i * 3];
-    const y = TUFTS[i * 3 + 1];
-    const rot = TUFTS[i * 3 + 2];
+  } else if (kind < 0.52) {
+    // Hatched farm plots.
+    const x = ox + 300 + h2(i, j, 90) * 424;
+    const y = oy + 300 + h2(i, j, 91) * 424;
+    const rot = (h2(i, j, 92) - 0.5) * 0.9;
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(rot);
-    ctx.beginPath();
-    ctx.moveTo(0, 3);
-    ctx.quadraticCurveTo(-2, -5, -1.2, -11);
-    ctx.moveTo(0, 3);
-    ctx.quadraticCurveTo(1.5, -7, 4, -10);
-    ctx.moveTo(1, 2);
-    ctx.quadraticCurveTo(3, -3, 2, -8);
-    ctx.stroke();
+    for (let k = 0; k < 4; k++) {
+      const px = (k & 1) * 132 - 132;
+      const py = (k >> 1) * 100 - 100;
+      const w = 124 - h2(i, j, 93 + k) * 18;
+      const hgt = 92 - h2(i, j, 97 + k) * 14;
+      ctx.beginPath();
+      ctx.moveTo(px + 1, py);
+      ctx.lineTo(px + w, py + 2);
+      ctx.lineTo(px + w - 2, py + hgt);
+      ctx.lineTo(px, py + hgt - 1);
+      ctx.closePath();
+      ctx.fillStyle = k % 3 === 0 ? FIELD_LIGHT : "#cfb990";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(42,33,24,0.32)";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(74,58,36,0.24)";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      if (k % 2 === 0) {
+        for (let r = 12; r < hgt - 4; r += 11) {
+          ctx.moveTo(px + 6, py + r);
+          ctx.lineTo(px + w - 6, py + r + 1.5);
+        }
+      } else {
+        for (let r = 12; r < w - 4; r += 13) {
+          ctx.moveTo(px + r, py + 6);
+          ctx.lineTo(px + r + 1.5, py + hgt - 6);
+        }
+      }
+      ctx.stroke();
+    }
     ctx.restore();
   }
-  ctx.restore();
+}
 
+function roadTo(ctx, ax, ay, bx, by, bow) {
+  const mx = (ax + bx) * 0.5;
+  const my = (ay + by) * 0.5;
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len = Math.hypot(dx, dy) || 1;
+  const cx = mx - (dy / len) * bow;
+  const cy = my + (dx / len) * bow;
   ctx.beginPath();
-  ctx.arc(0, 0, ARENA_R - 2, 0, TAU);
-  ctx.arc(0, 0, WARN_R + 6, 0, TAU, true);
-  ctx.fillStyle = edge > 0.05 ? "rgba(122,52,28,0.34)" : "rgba(122,52,28,0.18)";
-  ctx.fill("evenodd");
+  ctx.moveTo(ax, ay);
+  ctx.quadraticCurveTo(cx, cy, bx, by);
+}
 
-  ctx.lineCap = "round";
-  ctx.strokeStyle = edge > 0.2 ? "rgba(122,52,28,0.9)" : "rgba(122,52,28,0.55)";
-  ctx.lineWidth = 1.7;
-  for (let i = 0; i < 42; i++) {
-    if (hash(i * 9) < 0.16) continue;
-    const a = (i / 42) * TAU + (hash(i + 2) - 0.5) * 0.09;
-    const inner = WARN_R + 8 + hash(i + 5) * 18;
-    const outer = ARENA_R - 8 - hash(i + 8) * 14;
-    const c = Math.cos(a);
-    const s = Math.sin(a);
+function roads(ctx, i, j, ox, oy) {
+  if (hasLake(i, j)) return;
+  const ax = ox + nodeX(i, j);
+  const ay = oy + nodeY(i, j);
+  for (let d = 0; d < 2; d++) {
+    if (h2(i, j, 32 + d) > 0.52) continue;
+    const ni = d === 0 ? i + 1 : i;
+    const nj = d === 0 ? j : j + 1;
+    if (hasLake(ni, nj)) continue;
+    const bx = ox + (ni - i) * CHUNK + nodeX(ni, nj);
+    const by = oy + (nj - j) * CHUNK + nodeY(ni, nj);
+    const bow = (h2(i, j, 34 + d) - 0.5) * 300;
+    roadTo(ctx, ax, ay, bx, by, bow);
+    ctx.strokeStyle = "rgba(42,33,24,0.36)";
+    ctx.lineWidth = 13;
+    ctx.stroke();
+    ctx.strokeStyle = "#e8d8b4";
+    ctx.lineWidth = 9.5;
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(42,33,24,0.26)";
+    ctx.lineWidth = 1.3;
+    ctx.setLineDash([10, 13]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+function tuft(ctx, x, y, rot) {
+  // Local (lx, ly) maps to (x + lx*co - ly*si, y + lx*si + ly*co).
+  const co = Math.cos(rot);
+  const si = Math.sin(rot);
+  const ax = x - 3 * si;
+  const ay = y + 3 * co;
+  ctx.moveTo(ax, ay);
+  ctx.quadraticCurveTo(x - 2 * co + 5 * si, y - 2 * si - 5 * co, x - 1.2 * co + 11 * si, y - 1.2 * si - 11 * co);
+  ctx.moveTo(ax, ay);
+  ctx.quadraticCurveTo(x + 1.5 * co + 7 * si, y + 1.5 * si - 7 * co, x + 4 * co + 10 * si, y + 4 * si - 10 * co);
+}
+
+function details(ctx, i, j, ox, oy) {
+  const lake = lakeOf(i, j);
+  ctx.strokeStyle = "rgba(74,58,36,0.5)";
+  ctx.lineWidth = 1.55;
+  ctx.beginPath();
+  for (let t = 0; t < 8; t++) {
+    const x = 30 + h2(i, j, 100 + t) * 964;
+    const y = 30 + h2(i, j, 110 + t) * 964;
+    if (inLake(lake, x, y, 12)) continue;
+    tuft(ctx, ox + x, oy + y, h2(i, j, 120 + t) * TAU);
+  }
+  ctx.stroke();
+
+  const clusters = (h2(i, j, 130) * 4) | 0;
+  for (let k = 0; k < clusters; k++) {
+    const cx = 120 + h2(i, j, 131 + k) * 784;
+    const cy = 120 + h2(i, j, 135 + k) * 784;
+    if (inLake(lake, cx, cy, 70)) continue;
+    const n = 3 + ((h2(i, j, 139 + k) * 4) | 0);
+    for (let t = 0; t < n; t++) {
+      const a = h2(i, j, 150 + k * 9 + t) * TAU;
+      const rr = 14 + h2(i, j, 190 + k * 9 + t) * 34;
+      const x = ox + cx + Math.cos(a) * rr;
+      const y = oy + cy + Math.sin(a) * rr;
+      const r = 9 + h2(i, j, 230 + k * 9 + t) * 7;
+      const seed = seedOf(i, j, 270 + k * 9 + t);
+      traceLoop(ctx, x + 4, y + 5, r, r * 0.8, 0, seed, 9, r * 0.3);
+      ctx.fillStyle = "rgba(42,33,24,0.13)";
+      ctx.fill();
+      traceLoop(ctx, x, y, r, r * 0.92, 0, seed + 3, 9, r * 0.42);
+      ctx.fillStyle = TREE;
+      ctx.fill();
+      ctx.strokeStyle = "rgba(42,33,24,0.55)";
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+    }
+  }
+
+  if (!lake.on && h2(i, j, 40) < 0.16 && !(i === 0 && j === 0)) {
+    const vx = ox + nodeX(i, j);
+    const vy = oy + nodeY(i, j);
+    const n = 3 + ((h2(i, j, 41) * 3) | 0);
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * TAU + h2(i, j, 42 + k) * 0.8;
+      const x = vx + Math.cos(a) * (38 + h2(i, j, 48 + k) * 26);
+      const y = vy + Math.sin(a) * (30 + h2(i, j, 54 + k) * 22);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate((h2(i, j, 60 + k) - 0.5) * 1.2);
+      ctx.fillStyle = "rgba(42,33,24,0.14)";
+      ctx.fillRect(-9, -5, 22, 16);
+      ctx.beginPath();
+      ctx.moveTo(-12, -8);
+      ctx.lineTo(11, -7.4);
+      ctx.lineTo(10.6, 7.8);
+      ctx.lineTo(-11.6, 7.2);
+      ctx.closePath();
+      ctx.fillStyle = PAPER;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-12, -8);
+      ctx.lineTo(11, -7.4);
+      ctx.lineTo(10.8, 0);
+      ctx.lineTo(-11.8, -0.4);
+      ctx.closePath();
+      ctx.fillStyle = ROOF;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-12, -8);
+      ctx.lineTo(11, -7.4);
+      ctx.lineTo(10.6, 7.8);
+      ctx.lineTo(-11.6, 7.2);
+      ctx.closePath();
+      ctx.moveTo(-11.8, -0.2);
+      ctx.lineTo(10.8, 0.2);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
+function gridAndLabel(ctx, i, j, ox, oy) {
+  ctx.strokeStyle = "rgba(42,33,24,0.14)";
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([7, 17]);
+  ctx.beginPath();
+  const bx = (h2(i, j, 300) - 0.5) * 10;
+  const by = (h2(i, j, 301) - 0.5) * 10;
+  ctx.moveTo(ox, oy);
+  ctx.quadraticCurveTo(ox + CHUNK * 0.5, oy + by, ox + CHUNK, oy);
+  ctx.moveTo(ox, oy);
+  ctx.quadraticCurveTo(ox + bx, oy + CHUNK * 0.5, ox, oy + CHUNK);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "rgba(42,33,24,0.4)";
+  ctx.save();
+  ctx.translate(ox + 22, oy + 30);
+  ctx.rotate((h2(i, j, 302) - 0.5) * 0.12);
+  ctx.fillText(sectorName(i, j), 0, 0);
+  ctx.restore();
+}
+
+/** Hand-inked compass rose at Home, the chunk corner the first sortie starts over. */
+function homeRose(ctx, x, y) {
+  traceLoop(ctx, x, y, 86, 84, 0, 501, 30, 6);
+  ctx.fillStyle = "rgba(244,239,228,0.45)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(42,33,24,0.55)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  traceLoop(ctx, x, y, 66, 65, 0, 507, 26, 5);
+  ctx.strokeStyle = "rgba(42,33,24,0.3)";
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  for (let k = 0; k < 8; k++) {
+    const a = -Math.PI / 2 + k * (Math.PI / 4);
+    const long = k % 2 === 0 ? 74 : 40;
+    const side = k % 2 === 0 ? 12 : 8;
+    const tx = x + Math.cos(a) * long;
+    const ty = y + Math.sin(a) * long;
+    const lx = x + Math.cos(a - Math.PI / 2) * side;
+    const ly = y + Math.sin(a - Math.PI / 2) * side;
+    const rx = x + Math.cos(a + Math.PI / 2) * side;
+    const ry = y + Math.sin(a + Math.PI / 2) * side;
     ctx.beginPath();
-    ctx.moveTo(c * inner, s * inner);
-    ctx.lineTo(c * outer + (hash(i + 1) - 0.5) * 10, s * outer + (hash(i + 4) - 0.5) * 10);
+    ctx.moveTo(tx, ty);
+    ctx.lineTo(lx, ly);
+    ctx.lineTo(x, y);
+    ctx.closePath();
+    ctx.fillStyle = k === 0 ? "#7a341c" : "rgba(42,33,24,0.7)";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(tx, ty);
+    ctx.lineTo(rx, ry);
+    ctx.lineTo(x, y);
+    ctx.closePath();
+    ctx.fillStyle = PAPER;
+    ctx.fill();
+    ctx.strokeStyle = "rgba(42,33,24,0.7)";
+    ctx.lineWidth = 1.2;
     ctx.stroke();
   }
+  ctx.fillStyle = "rgba(42,33,24,0.72)";
+  ctx.fillText("N", x - 5, y - 100);
+}
 
-  traceLoop(ctx, 0, 0, WARN_R, WARN_R, 0, 8, 48, 8);
-  ctx.strokeStyle = "#7a341c";
-  ctx.lineWidth = edge > 0.05 ? 3.4 : 2.4;
-  ctx.stroke();
-
-  traceLoop(ctx, 0, 0, ARENA_R, ARENA_R, 0, 4, 56, 11);
-  ctx.strokeStyle = "#3a2a22";
-  ctx.lineWidth = 8;
-  ctx.stroke();
-  traceLoop(ctx, 0, 0, ARENA_R + 3, ARENA_R - 2, 0.01, 6, 48, 9);
-  ctx.strokeStyle = "rgba(42,33,24,0.35)";
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
-
-  ctx.fillStyle = "rgba(42,33,24,0.62)";
-  ctx.font = "700 17px Kalam, cursive";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  const labels = ["N", "E", "S", "W"];
-  for (let i = 0; i < 4; i++) {
-    const a = -Math.PI / 2 + i * (Math.PI / 2);
+/**
+ * The endless ground. The caller sets the transform so (0, 0) is the screen
+ * centre. gx, gy is the ground camera in absolute ground units (doubles);
+ * every coordinate drawn is relative to it, so it stays small and steady
+ * however far from Home the player flies. Each chunk is seeded by its index,
+ * so the same place always looks the same and nothing is stored.
+ */
+export function paintGround(ctx, paper, gx, gy, halfW, halfH) {
+  ctx.fillStyle = FIELD;
+  ctx.fillRect(-halfW, -halfH, halfW * 2, halfH * 2);
+  const i0 = Math.floor((gx - halfW) / CHUNK) - 1;
+  const i1 = Math.floor((gx + halfW) / CHUNK) + 1;
+  const j0 = Math.floor((gy - halfH) / CHUNK) - 1;
+  const j1 = Math.floor((gy + halfH) / CHUNK) + 1;
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) patches(ctx, i, j, i * CHUNK - gx, j * CHUNK - gy);
+  }
+  if (paper) {
+    const tile = 256;
+    const tx0 = Math.floor((gx - halfW) / tile) * tile;
+    const ty0 = Math.floor((gy - halfH) / tile) * tile;
     ctx.save();
-    ctx.translate(Math.cos(a) * (WARN_R - 34), Math.sin(a) * (WARN_R - 34));
-    ctx.rotate((hash(i + 12) - 0.5) * 0.18);
-    ctx.fillText(labels[i], 0, 0);
+    ctx.globalAlpha = 0.5;
+    for (let x = tx0; x < gx + halfW; x += tile) {
+      for (let y = ty0; y < gy + halfH; y += tile) ctx.drawImage(paper, x - gx, y - gy);
+    }
     ctx.restore();
   }
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) roads(ctx, i, j, i * CHUNK - gx, j * CHUNK - gy);
+  }
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) details(ctx, i, j, i * CHUNK - gx, j * CHUNK - gy);
+  }
+  ctx.font = "700 22px Kalam, cursive";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) gridAndLabel(ctx, i, j, i * CHUNK - gx, j * CHUNK - gy);
+  }
+  if (i0 <= 0 && i1 >= 0 && j0 <= 0 && j1 >= 0) homeRose(ctx, -gx, -gy);
 }
 
 export function paintCloud(ctx, c, i, shadow) {

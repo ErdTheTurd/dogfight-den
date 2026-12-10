@@ -1,11 +1,12 @@
 /**
- * Headless sortie. Confirms the sim stays finite, shots land, and a
- * crate actually changes a plane. No DOM.
+ * Headless sortie. Confirms the sim stays finite, shots land, a crate
+ * actually changes a plane, and the sky has no edge: you can fly for
+ * ever, the origin shifts under you, and the fight keeps up. No DOM.
  */
 import { upgradeFace, upgradeStats } from "../js/catalog.js";
 import { GameSim } from "../js/sim.js";
 import { stepScreen } from "../js/screens.js";
-import { CRATE, WARN_R } from "../js/content.js";
+import { CHUNK, CRATE, REBASE_AT, RECYCLE_R } from "../js/content.js";
 
 const sim = new GameSim(42);
 const input = { usePointer: false, aimX: 0, aimY: 0, turn: 0, burn: false, brake: false };
@@ -82,14 +83,22 @@ if (sim.bullets.n > 320) throw new Error("bullet pool overflow");
 for (const p of sim.planes) if (p.joined) finite(p);
 
 const edge = sim.player;
-edge.x = 4000;
-edge.y = 0;
-edge.invuln = 0;
-const hp = edge.hp;
-for (let i = 0; i < 40; i++) sim.step(1 / 60, input);
-if (Math.hypot(edge.x, edge.y) > 2100 && edge.alive && edge.hp >= hp) {
-  throw new Error("edge did not push or hurt");
+edge.invuln = 999;
+edge.x = edge.px = 4000;
+edge.y = edge.py = 0;
+edge.heading = edge.pHeading = 0;
+edge.angVel = 0;
+const absX = () => edge.x + sim.chunkX * CHUNK;
+const startAbs = absX();
+for (let i = 0; i < 40; i++) {
+  sim.step(1 / 60, { pointer: "keys", turn: 0, burn: false, brake: false, aimX: 0, aimY: 0 });
+  finite(edge);
 }
+if (Math.abs(edge.heading) > 0.02) throw new Error("something turned the plane past the old rim " + edge.heading);
+if (edge.outside || edge.edge) throw new Error("edge flags set in an endless sky");
+if (absX() - startAbs < 250) throw new Error("plane did not keep flying " + (absX() - startAbs));
+if (Math.abs(edge.x) > REBASE_AT) throw new Error("origin did not shift " + edge.x);
+edge.invuln = 0;
 
 function holdOthers(sim, p) {
   for (const o of sim.planes) {
@@ -103,34 +112,28 @@ const rim = new GameSim(7);
 rim.startSortie("Rim");
 const flyer = rim.player;
 holdOthers(rim, flyer);
-flyer.x = flyer.px = WARN_R + 160;
+// Where the old rim used to be: nothing should happen here now.
+flyer.x = flyer.px = 1260;
 flyer.y = flyer.py = 20;
 flyer.heading = 0.15;
 flyer.angVel = 0;
-flyer.outside = true;
-flyer.rimCue = 1;
 const speedBefore = flyer.speed;
 let slow = speedBefore;
-let backIn = -1;
 for (let i = 0; i < 120; i++) {
   rim.step(1 / 60, {
     pointer: "mouse",
     usePointer: true,
     mouseActive: true,
-    aimX: 0,
-    aimY: 0,
+    aimX: flyer.x + 600,
+    aimY: flyer.y + 90,
     turn: 0,
     burn: false,
     brake: false,
   });
   if (flyer.speed < slow) slow = flyer.speed;
-  if (Math.hypot(flyer.x, flyer.y) <= WARN_R && !flyer.outside && flyer.rimCue === 0) {
-    backIn = (i + 1) / 60;
-    break;
-  }
 }
-if (backIn < 0 || backIn > 2) throw new Error("rim return took " + backIn);
-if (slow < speedBefore - 1) throw new Error("rim stole speed " + slow + " from " + speedBefore);
+if (flyer.outside || flyer.rimCue) throw new Error("rim cue in an endless sky");
+if (slow < speedBefore - 1) throw new Error("open sky stole speed " + slow + " from " + speedBefore);
 
 flyer.x = flyer.px = 0;
 flyer.y = flyer.py = 0;
@@ -158,7 +161,7 @@ if (early > speedBefore * 1.22) throw new Error("burn ramped too fast " + early)
 if (topped > speedBefore * 1.31) throw new Error("burn tops at " + topped);
 if (topped < speedBefore * 1.25) throw new Error("burn never reached 1.3x " + topped);
 
-flyer.x = flyer.px = WARN_R - 200;
+flyer.x = flyer.px = 900;
 flyer.y = flyer.py = 0;
 flyer.heading = 0;
 flyer.angVel = 0;
@@ -184,33 +187,7 @@ let turned = flyer.heading - hBurn;
 if (turned > Math.PI) turned -= Math.PI * 2;
 if (turned < -Math.PI) turned += Math.PI * 2;
 if (Math.abs(turned) < 1) throw new Error("burn stole the turn " + turned);
-if (flung > WARN_R + 50) throw new Error("a short burn left the rim " + flung);
-if (flyer.outside) throw new Error("still outside after the burn");
-
-flyer.x = flyer.px = WARN_R + 120;
-flyer.y = flyer.py = 0;
-flyer.heading = 0.05;
-flyer.angVel = 0;
-flyer.outside = true;
-let wobbled = -1;
-for (let i = 0; i < 180; i++) {
-  const wob = Math.sin(i / 3) * 14;
-  rim.step(1 / 60, {
-    pointer: "mouse",
-    usePointer: true,
-    mouseActive: true,
-    aimX: flyer.x - 280,
-    aimY: flyer.y + wob,
-    turn: 0,
-    burn: false,
-    brake: false,
-  });
-  if (Math.hypot(flyer.x, flyer.y) <= WARN_R && !flyer.outside) {
-    wobbled = (i + 1) / 60;
-    break;
-  }
-}
-if (wobbled < 0 || wobbled > 3) throw new Error("inward aim stayed outside " + wobbled);
+if (flyer.burnCut) throw new Error("burn was cut with no rim");
 
 flyer.x = flyer.px = 0;
 flyer.y = flyer.py = 0;
@@ -232,7 +209,8 @@ for (let i = 0; i < 100; i++) {
   let d = flyer.heading;
   if (d > Math.PI) d -= Math.PI * 2;
   if (d < -Math.PI) d += Math.PI * 2;
-  if (d < -Math.PI + 0.3) {
+  // Either way round is fine for a dead-astern target; it just has to come round fast.
+  if (Math.abs(d) > Math.PI - 0.3) {
     half = (i + 1) / 60;
     break;
   }
@@ -287,8 +265,16 @@ if (Math.abs(drift) > 0.002 || Math.abs(flyer.angVel) > 0.002) throw new Error("
 const born = new GameSim(11);
 born.startSortie("In");
 const you = born.player;
-const spawnR = Math.hypot(you.x, you.y);
-if (spawnR > WARN_R * 0.7) throw new Error("player spawned near the rim " + spawnR);
+function closest(g, p) {
+  let best = Infinity;
+  for (const o of g.planes) {
+    if (o === p || !o.alive) continue;
+    best = Math.min(best, Math.hypot(o.x - p.x, o.y - p.y));
+  }
+  return best;
+}
+if (closest(born, you) < 300) throw new Error("player spawned on top of a bot " + closest(born, you));
+if (closest(born, you) > 1400) throw new Error("player spawned far from the fight " + closest(born, you));
 if (you.invuln < 4) throw new Error("spawn grace is " + you.invuln);
 born.step(1 / 60, null);
 if (born.diff > 0.22) throw new Error("opening difficulty " + born.diff);
@@ -341,8 +327,8 @@ for (let n = 0; n < 50; n++) {
   const deaths = pilot.deaths;
   respawnCards += 1;
   g.forceRespawn(pilot);
-  const placed = Math.hypot(pilot.x, pilot.y);
-  if (placed > WARN_R * 0.7) throw new Error("respawn " + n + " outside at " + placed);
+  const gap = closest(g, pilot);
+  if (gap < 300) throw new Error("respawn " + n + " on top of a bot at " + gap);
   if (pilot.invuln < 3.5) throw new Error("respawn " + n + " has no grace");
   if (!pilot.alive) throw new Error("respawn " + n + " did not revive");
   let phase = "play";
@@ -363,7 +349,6 @@ for (let n = 0; n < 50; n++) {
     }
   }
   if (pilot.deaths !== deaths) throw new Error("respawn " + n + " died again");
-  if (Math.hypot(pilot.x, pilot.y) > WARN_R + 20) throw new Error("respawn " + n + " burned out");
 }
 if (respawnCards !== 50) throw new Error("death cards " + respawnCards);
 
@@ -446,16 +431,15 @@ fast.applyLoadout(
 );
 fast.startSortie("Fast");
 const jet = fast.player;
-holdOthers(fast, jet);
-jet.x = jet.px = WARN_R - 120;
-jet.y = jet.py = 0;
-jet.heading = 0;
+// Two minutes due east on full burn, far past where the old arena wall stood.
+jet.invuln = 999;
+jet.heading = jet.pHeading = 0;
 jet.angVel = 0;
-jet.fuel = 1;
-jet.burnRamp = 1;
-jet.burnCut = 0;
-let peak = 0;
-for (let i = 0; i < 120; i++) {
+const jetStart = jet.x + fast.chunkX * CHUNK;
+let maxLocal = 0;
+let crateSeen = 0;
+let nearBots = Infinity;
+for (let i = 0; i < 60 * 120; i++) {
   fast.step(1 / 60, {
     pointer: "keys",
     usePointer: false,
@@ -463,14 +447,68 @@ for (let i = 0; i < 120; i++) {
     aimX: 0,
     aimY: 0,
     turn: 0,
-    burn: true,
+    burn: i % 120 < 50,
     brake: false,
   });
-  const r = Math.hypot(jet.x, jet.y);
-  if (r > peak) peak = r;
+  jet.invuln = 999;
+  finite(jet);
+  maxLocal = Math.max(maxLocal, Math.abs(jet.x), Math.abs(jet.y));
+  if (i > 600 && i % 60 === 0) {
+    let n = 0;
+    for (const o of fast.planes) {
+      if (o.isPlayer || !o.joined) continue;
+      finite(o);
+      if (o.alive && Math.hypot(o.x - jet.x, o.y - jet.y) < RECYCLE_R) n++;
+    }
+    nearBots = Math.min(nearBots, n);
+    for (const c of fast.crates) if (c.active && Math.hypot(c.x - jet.x, c.y - jet.y) < 1400) crateSeen++;
+  }
 }
-if (peak > WARN_R) throw new Error("max engine left the rim " + peak);
-if (jet.outside) throw new Error("max engine still outside");
+const travelled = jet.x + fast.chunkX * CHUNK - jetStart;
+if (travelled < 60000) throw new Error("long flight only covered " + travelled);
+if (maxLocal > REBASE_AT + 40) throw new Error("local coordinates grew to " + maxLocal);
+if (nearBots < 4) throw new Error("the sky emptied out far from Home: " + nearBots + " bots near");
+if (crateSeen < 20) throw new Error("crates did not follow the flight " + crateSeen);
+for (const b of fast.bullets.arr.slice(0, fast.bullets.n)) {
+  if (Math.abs(b.x - jet.x) > RECYCLE_R + 1500) throw new Error("stale bullet far behind");
+}
+
+// Then fight out there: bots should engage the player, not drift away.
+jet.invuln = 0;
+jet.hp = jet.maxHp = 100000;
+const hitsBefore = fast.seq;
+let shotAt = 0;
+let closeBots = 0;
+for (let i = 0; i < 60 * 30; i++) {
+  fast.step(1 / 60, {
+    pointer: "keys",
+    usePointer: false,
+    mouseActive: false,
+    aimX: 0,
+    aimY: 0,
+    turn: Math.sin(i / 50),
+    burn: false,
+    brake: false,
+  });
+  for (let k = 0; k < fast.bullets.n; k++) if (fast.bullets.arr[k].owner !== jet.id) shotAt++;
+  if (i % 60 === 0) {
+    for (const o of fast.planes) if (!o.isPlayer && o.alive && Math.hypot(o.x - jet.x, o.y - jet.y) < 900) closeBots++;
+  }
+}
+if (shotAt < 200) throw new Error("bots did not engage far from Home " + shotAt);
+if (closeBots < 30) throw new Error("bots stayed away far from Home " + closeBots);
+if (fast.seq === hitsBefore) throw new Error("no events far from Home");
+
+// A billion units out, the numbers the sim uses still stay small.
+const far = new GameSim(5);
+far.startSortie("Far");
+far.chunkX = 1e6;
+far.chunkY = -1e6;
+for (let i = 0; i < 60 * 20; i++) {
+  far.step(1 / 60, { pointer: "keys", turn: 0.2, burn: i % 90 < 30, brake: false, aimX: 0, aimY: 0 });
+  for (const o of far.planes) if (o.joined) finite(o);
+}
+if (Math.abs(far.player.x) > REBASE_AT + 40) throw new Error("far flight grew local x");
 
 const mag = new GameSim(3);
 mag.applyLoadout(

@@ -4,18 +4,33 @@
  */
 
 import { angDiff, clamp, interceptHeading, lerpAng } from "./math.js";
-import { GUN, WARN_R } from "./content.js";
+import { GUN, LEASH_R } from "./content.js";
 
 const THREAT_R2 = 230 * 230;
+/** Title-screen bots stay in the frame the camera drifts over. */
+const TITLE_LEASH = 900;
+/** Targets this far from the action are worth less than ones near it. */
+const FAR_TARGET2 = 1100 * 1100;
+
+/** Heading from the bot to the action (the player in a sortie). */
+function homeward(sim, p) {
+  return Math.atan2(sim.ay - p.y, sim.ax - p.x);
+}
+
+function fromAction2(sim, x, y) {
+  const dx = x - sim.ax;
+  const dy = y - sim.ay;
+  return dx * dx + dy * dy;
+}
 
 export function updateBot(sim, p, dt, diff) {
   p.aimT -= dt;
 
-  const edge = Math.hypot(p.x, p.y);
-  if (edge > WARN_R - 70) {
+  // The sky has no edge, so bots that wander off the action fly back to it.
+  const leash = sim.player && sim.player.joined ? LEASH_R : TITLE_LEASH;
+  if (fromAction2(sim, p.x, p.y) > leash * leash) {
     p.dodgeT = 0;
-    const inward = Math.atan2(-p.y, -p.x);
-    p.steer = clamp(angDiff(inward, p.heading) / 0.3, -1, 1);
+    p.steer = clamp(angDiff(homeward(sim, p), p.heading) / 0.3, -1, 1);
     p.wantBurn = true;
     p.wantFire = false;
     p.brake = false;
@@ -83,7 +98,7 @@ function think(sim, p, diff) {
   }
 
   if (!target && !crate) {
-    p.desired = p.heading + 0.55 * p.orbit;
+    p.desired = patrol(sim, p, 0.55);
     p.wantFire = false;
     p.wantBurn = false;
     p.brake = false;
@@ -111,7 +126,7 @@ function think(sim, p, diff) {
   }
 
   if (!target) {
-    p.desired = p.heading + 0.45 * p.orbit;
+    p.desired = patrol(sim, p, 0.45);
     p.wantFire = false;
     p.wantBurn = false;
     p.brake = false;
@@ -161,6 +176,12 @@ function think(sim, p, diff) {
   if (per.chase > 0.9 && dist > 220 && align < 0.4) p.wantBurn = true;
 }
 
+/** Circle near the action; drift back toward it when farther than a screen away. */
+function patrol(sim, p, bend) {
+  if (fromAction2(sim, p.x, p.y) > 520 * 520) return lerpAng(p.heading + bend * p.orbit, homeward(sim, p), 0.7);
+  return p.heading + bend * p.orbit;
+}
+
 function pickTarget(sim, p, diff) {
   let best = null;
   let bestS = 1e18;
@@ -173,6 +194,7 @@ function pickTarget(sim, p, diff) {
     const d2 = dx * dx + dy * dy;
     if (o.hidden && d2 > 250 * 250) continue;
     let s = d2;
+    if (!o.isPlayer && fromAction2(sim, o.x, o.y) > FAR_TARGET2) s *= 3;
     if (p.persona.chase > 0.9) s -= o.score * 50;
     if (o.isPlayer) {
       const bias = 0.62 - 0.12 * diff;
