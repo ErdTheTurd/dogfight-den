@@ -178,6 +178,9 @@ export class GameSim {
     this.viewHW = 1100;
     this.viewHH = 650;
     this.recycleT = RECYCLE_EVERY;
+    this.straightT = 0;
+    this.straightH = 0;
+    this.straightRun = 0;
     this.leaderId = 0;
     this._opening = false;
     this._chaseCap = 0;
@@ -422,7 +425,50 @@ export class GameSim {
   }
 
   _inView(x, y, margin) {
-    return Math.abs(x - this.ax) < this.viewHW + margin && Math.abs(y - this.ay) < this.viewHH + margin;
+    // The camera leads the player by up to 78, so the view reaches further ahead.
+    const lead = this.player && this.player.joined && this.player.alive ? 90 : 0;
+    const h = this.player ? this.player.heading : 0;
+    const cx = this.ax + Math.cos(h) * lead;
+    const cy = this.ay + Math.sin(h) * lead;
+    return Math.abs(x - cx) < this.viewHW * 0.97 + margin && Math.abs(y - cy) < this.viewHH * 0.97 + margin;
+  }
+
+  /** Distance from the player to the edge of the view along a world direction. */
+  _viewEdge(rel) {
+    const ac = Math.abs(Math.cos(rel));
+    const as = Math.abs(Math.sin(rel));
+    const tx = ac < 0.001 ? 1e6 : this.viewHW / ac;
+    const ty = as < 0.001 ? 1e6 : this.viewHH / as;
+    return tx < ty ? tx : ty;
+  }
+
+  /**
+   * How steadily the player has flown one way, 0 (circling) to 1 (straight).
+   * Updated every 0.25 s from the heading change over that window.
+   */
+  _trackStraight(dt) {
+    this.straightT += dt;
+    if (this.straightT < 0.25) return;
+    const you = this.player;
+    let d = you.heading - this.straightH;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    this.straightH = you.heading;
+    this.straightT = 0;
+    const turn = d < 0 ? -d : d;
+    const v = turn < 0.12 ? 1 : turn > 0.5 ? 0 : (0.5 - turn) / 0.38;
+    this.straightRun += (v - this.straightRun) * 0.35;
+  }
+
+  _straight() {
+    return this.straightRun;
+  }
+
+  _pace() {
+    const you = this.player;
+    if (!you || !you.joined || !you.alive) return 0;
+    const t = (you.speed / 460 - 1) / 0.3;
+    return t < 0 ? 0 : t > 1 ? 1 : t;
   }
 
   /** Put a bot in the ring around the action, off screen once the sortie is under way. */
@@ -431,18 +477,51 @@ export class GameSim {
     const ay = this.ay;
     const sortie = this.started && this.player.joined;
     const you = this.player;
+    // Forward cone: ±108° when cruising straight, about ±40° on full burn.
+    // Placements that land behind the player are mirrored ahead.
+    const pace = sortie && !this._opening ? Math.max(you.alive ? this._pace() : 0, this._straight(), ahead ? 0.35 : 0) : 0;
+    const half = Math.PI * (0.6 - 0.38 * pace);
+    const fwd = you.heading;
     let x = ax;
     let y = ay;
     for (let k = 0; k < 24; k++) {
-      let ang = this.rng() * Math.PI * 2;
-      if (ahead && you.alive && k < 16) ang = you.heading + (this.rng() - 0.5) * 2.2;
+      const run = pace > 0;
+      let off = (this.rng() * 2 - 1) * half;
+      if (off > Math.PI / 2) off = Math.PI - off;
+      else if (off < -Math.PI / 2) off = -Math.PI - off;
+      if (run && off < 0.35 && off > -0.35) off = off < 0 ? -0.35 : 0.35;
+      let ang = fwd + off;
+      if (k >= 20) ang = this.rng() * Math.PI * 2;
       let rad;
       if (!sortie) rad = 70 + this.rng() * 480;
       else if (this._opening) rad = 460 + this.rng() * 820;
       else rad = 650 + this.rng() * 650;
+      if (run && sortie && !this._opening) {
+        // Sit just past the edge of the view in this direction, never inside it.
+        const edge = this._viewEdge(ang) + 60;
+        rad = Math.max(rad, edge);
+        if (rad > 2200) rad = 2200;
+      }
       x = ax + Math.cos(ang) * rad;
       y = ay + Math.sin(ang) * rad;
-      if (sortie && !this._opening && k < 20 && this._inView(x, y, 90)) continue;
+      if (run && sortie && !this._opening) {
+        // Stay at least 260 to the side of the player's track, so the player
+        // flies past a waiting bot instead of into it.
+        const lx = x - ax;
+        const ly = y - ay;
+        const lat = -lx * Math.sin(fwd) + ly * Math.cos(fwd);
+        const along = lx * Math.cos(fwd) + ly * Math.sin(fwd);
+        if (lat < 260 && lat > -260) {
+          const want = (off < 0 ? -1 : 1) * 260;
+          x += -Math.sin(fwd) * (want - lat);
+          y += Math.cos(fwd) * (want - lat);
+        }
+        if (along < 300) {
+          x += Math.cos(fwd) * (300 - along);
+          y += Math.sin(fwd) * (300 - along);
+        }
+      }
+      if (sortie && !this._opening && k < 23 && this._inView(x, y, 60)) continue;
       if (this._crowded(x, y, p, 320)) continue;
       break;
     }
@@ -451,6 +530,11 @@ export class GameSim {
     const dx = ax - x;
     const dy = ay - y;
     if (!sortie && dx * dx + dy * dy < 240 * 240) return this.rng() * Math.PI * 2;
+    if (pace > 0) {
+      // Ahead of a running player, fly roughly the same way, so the player
+      // catches up from behind instead of meeting them nose to nose.
+      return fwd + (this.rng() - 0.5) * 1.4;
+    }
     return Math.atan2(dy, dx) + (this.rng() - 0.5) * 1.1;
   }
 
@@ -584,6 +668,7 @@ export class GameSim {
     if (this.started) this.combatTime += dt;
     this.diff = this.difficulty();
     this._rebase(input);
+    this._trackStraight(dt);
     this._anchor();
     this._recycle(dt);
     this._clouds(dt);
@@ -674,13 +759,25 @@ export class GameSim {
     if (this.recycleT > 0) return;
     this.recycleT = RECYCLE_EVERY;
     const far2 = RECYCLE_R * RECYCLE_R;
+    const you = this.player;
+    const pace = you.joined && you.alive ? Math.max(this._pace(), this._straight() * 0.8) : 0;
+    const fc = Math.cos(this.player.heading);
+    const fs = Math.sin(this.player.heading);
     const ps = this.planes;
     for (let i = 0; i < ps.length; i++) {
       const p = ps[i];
       if (p.isPlayer || !p.joined || !p.alive) continue;
       const dx = p.x - this.ax;
       const dy = p.y - this.ay;
-      if (dx * dx + dy * dy < far2) continue;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < far2) {
+        // Running fast: bots left behind come back ahead sooner. Only bots at
+        // least 1300 behind, which is off screen, are moved.
+        if (pace <= 0) continue;
+        const along = dx * fc + dy * fs;
+        const back = RECYCLE_R - 800 * pace;
+        if (along > -(back > 1300 ? back : 1300)) continue;
+      }
       const h = this._placeBot(p, true);
       p.heading = p.pHeading = h;
       p.angVel = 0;
@@ -1499,8 +1596,10 @@ export class GameSim {
         a.y -= ny * overlap;
         b.x += nx * overlap;
         b.y += ny * overlap;
-        a.heading = Math.atan2(Math.sin(a.heading) - ny * 0.45, Math.cos(a.heading) - nx * 0.45);
-        b.heading = Math.atan2(Math.sin(b.heading) + ny * 0.45, Math.cos(b.heading) + nx * 0.45);
+        // A plane in respawn grace is not knocked off course by a bump, so bots
+        // that come back into the sky cannot shove the player around.
+        if (a.invuln <= 0) a.heading = Math.atan2(Math.sin(a.heading) - ny * 0.45, Math.cos(a.heading) - nx * 0.45);
+        if (b.invuln <= 0) b.heading = Math.atan2(Math.sin(b.heading) + ny * 0.45, Math.cos(b.heading) + nx * 0.45);
         if (a.ramCd <= 0 && b.ramCd <= 0 && a.invuln <= 0 && b.invuln <= 0) {
           a.ramCd = 0.55;
           b.ramCd = 0.55;

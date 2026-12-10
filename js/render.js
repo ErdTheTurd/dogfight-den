@@ -933,62 +933,122 @@ export class Renderer {
       ctx.fillRect(cx + dx - 1.6, cy + dy - 1.6, 3.2, 3.2);
     }
     const ps = sim.planes;
+    const u = Math.max(0.9, this.mapR / 58);
+    let leadX = 0;
+    let leadY = 0;
+    let leadRim = false;
+    let leadSeen = false;
+    let leadColor = INK;
     for (let i = 0; i < ps.length; i++) {
       const p = ps[i];
       if (!p.joined || !p.alive || p.isPlayer) continue;
-      let dx = (p.x - ox) * s;
-      let dy = (p.y - oy) * s;
+      const dx = (p.x - ox) * s;
+      const dy = (p.y - oy) * s;
       const d = Math.hypot(dx, dy);
-      const lead = p.id === sim.leaderId;
-      ctx.fillStyle = p.color;
+      const a = Math.atan2(dy, dx);
+      let mx = cx + dx;
+      let my = cy + dy;
       if (d > reach) {
-        const a = Math.atan2(dy, dx);
-        ctx.save();
-        ctx.translate(cx + Math.cos(a) * (reach + 1), cy + Math.sin(a) * (reach + 1));
-        ctx.rotate(a);
-        ctx.beginPath();
-        ctx.moveTo(3.5, 0);
-        ctx.lineTo(-3, 3.2);
-        ctx.lineTo(-3, -3.2);
-        ctx.closePath();
-        ctx.fill();
-        if (lead) {
-          ctx.strokeStyle = INK;
-          ctx.lineWidth = 1.2;
-          ctx.stroke();
-        }
-        ctx.restore();
+        mx = cx + Math.cos(a) * (reach + 1);
+        my = cy + Math.sin(a) * (reach + 1);
+      }
+      if (p.id === sim.leaderId) {
+        leadSeen = true;
+        leadRim = d > reach;
+        leadX = mx;
+        leadY = my;
+        leadColor = p.color;
         continue;
       }
-      ctx.fillRect(cx + dx - 2, cy + dy - 2, 4, 4);
-      if (lead) {
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.3;
+      ctx.fillStyle = p.color;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.1;
+      if (d > reach) {
+        // Off-radar pilot: a clear inked tick on the rim, pointing out.
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(a);
         ctx.beginPath();
-        ctx.arc(cx + dx, cy + dy, 5.2, 0, TAU);
+        ctx.moveTo(5.2 * u, 0);
+        ctx.lineTo(-3.6 * u, 4.4 * u);
+        ctx.lineTo(-3.6 * u, -4.4 * u);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.beginPath();
+        ctx.arc(mx, my, 3.3 * u, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    // The leader goes on top: a paper-backed double ring, or a ringed tick on the rim.
+    if (leadSeen) {
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.arc(leadX, leadY, 8.6 * u, 0, TAU);
+      ctx.fillStyle = PAPER;
+      ctx.fill();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(leadX, leadY, 5.8 * u, 0, TAU);
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      if (leadRim) {
+        const a = Math.atan2(leadY - cy, leadX - cx);
+        ctx.save();
+        ctx.translate(leadX, leadY);
+        ctx.rotate(a);
+        ctx.beginPath();
+        ctx.moveTo(4.6 * u, 0);
+        ctx.lineTo(-3.2 * u, 3.8 * u);
+        ctx.lineTo(-3.2 * u, -3.8 * u);
+        ctx.closePath();
+        ctx.fillStyle = leadColor;
+        ctx.fill();
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.beginPath();
+        ctx.arc(leadX, leadY, 3.5 * u, 0, TAU);
+        ctx.fillStyle = leadColor;
+        ctx.fill();
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.1;
         ctx.stroke();
       }
     }
     if (live && you.alive) {
       ctx.fillStyle = you.color;
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 1.2;
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(you.heading);
       ctx.beginPath();
-      ctx.moveTo(5.5, 0);
-      ctx.lineTo(-3.8, 3.4);
-      ctx.lineTo(-3.8, -3.4);
+      ctx.moveTo(6.6 * u, 0);
+      ctx.lineTo(-4.4 * u, 4 * u);
+      ctx.lineTo(-4.4 * u, -4 * u);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
       if (you.id === sim.leaderId) {
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(0, 0, 7.5, 0, TAU);
+        ctx.arc(cx, cy, 8.8 * u, 0, TAU);
+        ctx.stroke();
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 11.2 * u, 0, TAU);
         ctx.stroke();
       }
-      ctx.restore();
     }
     ctx.restore();
     ctx.fillStyle = INK;

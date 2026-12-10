@@ -435,7 +435,9 @@ const jet = fast.player;
 jet.invuln = 999;
 jet.heading = jet.pHeading = 0;
 jet.angVel = 0;
-const jetStart = jet.x + fast.chunkX * CHUNK;
+let travelled = 0;
+let jx = jet.x + fast.chunkX * CHUNK;
+let jy = jet.y + fast.chunkY * CHUNK;
 let maxLocal = 0;
 let crateSeen = 0;
 let nearBots = Infinity;
@@ -452,6 +454,12 @@ for (let i = 0; i < 60 * 120; i++) {
   });
   jet.invuln = 999;
   finite(jet);
+  // Path length, since the burn chase-assist bends toward bots ahead.
+  const nx = jet.x + fast.chunkX * CHUNK;
+  const ny = jet.y + fast.chunkY * CHUNK;
+  travelled += Math.hypot(nx - jx, ny - jy);
+  jx = nx;
+  jy = ny;
   maxLocal = Math.max(maxLocal, Math.abs(jet.x), Math.abs(jet.y));
   if (i > 600 && i % 60 === 0) {
     let n = 0;
@@ -464,7 +472,6 @@ for (let i = 0; i < 60 * 120; i++) {
     for (const c of fast.crates) if (c.active && Math.hypot(c.x - jet.x, c.y - jet.y) < 1400) crateSeen++;
   }
 }
-const travelled = jet.x + fast.chunkX * CHUNK - jetStart;
 if (travelled < 60000) throw new Error("long flight only covered " + travelled);
 if (maxLocal > REBASE_AT + 40) throw new Error("local coordinates grew to " + maxLocal);
 if (nearBots < 4) throw new Error("the sky emptied out far from Home: " + nearBots + " bots near");
@@ -553,6 +560,31 @@ for (let i = 0; i < 50 && box.active; i++) {
 if (box.active) throw new Error("latched crate was not collected");
 if (held < 30) throw new Error("pull line died early " + held);
 
+// Straight-burn density: hold Burn with the tank kept full and fly straight.
+// Bots should wait ahead, off screen, and never land on top of anyone.
+function density(fuelFull) {
+  let near = 0, samples = 0;
+  for (let seed = 0; seed < 12; seed++) {
+    const g = new GameSim(100 + seed);
+    g.startSortie("Run");
+    const pilot = g.player;
+    for (let i = 0; i < 60 * 90; i++) {
+      if (!pilot.alive && pilot.respawn <= 0) g.forceRespawn(pilot);
+      if (fuelFull && pilot.alive) pilot.fuel = 1;
+      g.step(1 / 60, { pointer: "keys", turn: 0, burn: true, brake: false, aimX: 0, aimY: 0 });
+      if (i < 600 || i % 30) continue;
+      samples++;
+      for (const o of g.planes) {
+        if (!o.isPlayer && o.joined && o.alive && Math.hypot(o.x - pilot.x, o.y - pilot.y) < 1000) near++;
+      }
+    }
+  }
+  return near / samples;
+}
+const burnDensity = density(true);
+const heldDensity = density(false);
+if (burnDensity < 2.5) throw new Error("straight full burn leaves the sky empty: " + burnDensity.toFixed(2) + " bots within 1000");
+
 function screen(phase, shopFrom, action, held) {
   const next = stepScreen(phase, shopFrom, action, held);
   if (!next) throw new Error("dead button " + phase + " " + action);
@@ -582,6 +614,8 @@ view = screen(view.phase, view.shopFrom, "respawn");
 if (view.launch !== "respawn" || view.phase !== "play") throw new Error("fly again from the death card");
 
 console.log("smoke ok", {
+  burnDensity: Number(burnDensity.toFixed(2)),
+  heldDensity: Number(heldDensity.toFixed(2)),
   titleKills,
   playerDeaths: player.deaths,
   bulletsSeen: pool,
