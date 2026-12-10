@@ -281,7 +281,7 @@ export const TRAILS = [
     id: "rust",
     name: "Rust thread",
     price: 140,
-    blurb: "A broken rust thread. Short dashes, the colour of the rim.",
+    blurb: "A broken rust thread. Short dashes, the colour of old rust.",
   },
 ];
 

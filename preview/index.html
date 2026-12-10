@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#c4ab84" />
   <title>Dogfight Den</title>
-  <meta name="description" content="Dogfight Den is an original top-down dogfight. Steer a plane that never stops, grab a crate, and stay inside the circle." />
+  <meta name="description" content="Dogfight Den is an original top-down dogfight. Steer a plane that never stops, grab a crate, and fly as far as you like." />
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-  <script type="module" crossorigin src="./assets/index-BDcAV5Ej.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BbJYZ58d.css">
+  <script type="module" crossorigin src="./assets/index-Dkp-DKYA.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-D4mba-n3.css">
 </head>
 <body>
-  <canvas id="c" aria-label="Dogfight Den arena"></canvas>
+  <canvas id="c" aria-label="Dogfight Den sky"></canvas>
   <div id="vignette"></div>
 
   <div class="sys">
@@ -39,8 +39,8 @@
       </ol>
     </div>
 
-    <p id="edgeWarn" hidden>Back inside</p>
     <p id="hint" hidden></p>
+    <div id="radarSlot" aria-hidden="true"></div>
     <p id="loadoutTag" class="loadout-tag" hidden></p>
 
     <div class="instrument">
@@ -77,7 +77,7 @@
       </svg>
       <p class="kicker">Field notes</p>
       <h1 class="wordmark">Dogfight<span>Den</span></h1>
-      <p class="lede">A flat circle of sky. Planes that do not stop. Crates that do not last.</p>
+      <p class="lede">Sky with no edge. Planes that do not stop. Crates that do not last.</p>
       <form id="titleForm">
         <label for="pilot">Call sign</label>
         <input id="pilot" name="pilot" maxlength="14" autocomplete="nickname" spellcheck="false" value="Redtail" />

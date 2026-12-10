@@ -187,21 +187,6 @@ canvas {
 
 .sc { font-variant-numeric: tabular-nums; }
 
-#edgeWarn {
-  position: absolute;
-  top: 18%;
-  left: 0;
-  right: 0;
-  margin: 0;
-  text-align: center;
-  font-family: var(--cond);
-  font-weight: 700;
-  font-size: clamp(26px, 5vw, 40px);
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: #7a341c;
-}
-
 .loadout-tag {
   position: absolute;
   left: 50%;
@@ -335,6 +320,18 @@ body:not([data-phase="play"]) .pad { display: none; }
 }
 
 body.pads #hint { display: none !important; }
+
+/* Phones and pads: the canvas draws the radar into this empty box above Burn. */
+#radarSlot {
+  display: none;
+  position: absolute;
+  right: calc(max(14px, env(safe-area-inset-right)) + 2px);
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 98px);
+  width: 82px;
+  height: 82px;
+}
+
+body.pads[data-phase="play"] #radarSlot { display: block; }
 
 #burn {
   right: max(14px, env(safe-area-inset-right));

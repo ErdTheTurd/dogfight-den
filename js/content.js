@@ -1,7 +1,23 @@
 /** Static data: palette, roster, weapon timings. No wings.io assets. */
 
-export const ARENA_R = 1340;
-export const WARN_R = 1100;
+/**
+ * The sky has no edge. The world is tiled in CHUNK squares for the drawn
+ * map, and the sim shifts its local origin by whole chunks when the player
+ * strays (a floating origin), so numbers stay small however far you fly.
+ */
+export const CHUNK = 1024;
+/** Shift the local origin once the player is this far from it on an axis. */
+export const REBASE_AT = 3 * CHUNK;
+/** Bots farther than this from the action turn back toward it. */
+export const LEASH_R = 1200;
+/** Bots and crates farther than this from the action are moved closer. */
+export const RECYCLE_R = 2100;
+/** The ground slides by at this fraction of the camera's speed. */
+export const GROUND_PARALLAX = 0.82;
+/** World units from the player to the radar's rim. */
+export const RADAR_R = 2200;
+/** Clouds wrap inside a square this far from the player on each side. */
+export const CLOUD_WRAP = 2400;
 export const PLANE_HP = 110;
 export const PLANE_R = 17;
 export const TRAIL = 18;

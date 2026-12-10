@@ -3,15 +3,14 @@
  * Particles live here; they are presentation, not authority.
  */
 
-import { ARENA_R, CRATE_COLOR, PLANE_HP, TRAIL, WARN_R } from "./content.js";
+import { CHUNK, CRATE_COLOR, GROUND_PARALLAX, PLANE_HP, RADAR_R, TRAIL } from "./content.js";
 import {
   INK,
-  OUTER,
   PAPER,
   makePaperTile,
   paintCloud,
   paintCrate,
-  paintField,
+  paintGround,
   paintInkPlane,
   paintMine,
   paintReticle,
@@ -19,6 +18,7 @@ import {
   paintShield,
   paintSplatter,
   pathDisc,
+  sectorName,
 } from "./ink.js";
 import { lerp, lerpAng, TAU } from "./math.js";
 import { EV_BOOM, EV_HIT, EV_KILL, EV_MISSILE, EV_PICKUP, EV_POP } from "./sim.js";
@@ -48,6 +48,11 @@ export class Renderer {
     this.zoom = 1;
     this.camX = 0;
     this.camY = 0;
+    // The sim's floating origin as this view last saw it.
+    this.chunkX = sim.chunkX;
+    this.chunkY = sim.chunkY;
+    this.gx = 0;
+    this.gy = 0;
     this.shakeX = 0;
     this.shakeY = 0;
     this.burnZoom = 0;
@@ -91,6 +96,37 @@ export class Renderer {
     if (zoom < 0.3) zoom = 0.3;
     if (zoom > 1.05) zoom = 1.05;
     this.zoom = zoom;
+    // Burn pulls the view out by 4%, so spawns clear that too.
+    this.sim.viewHW = (w / zoom) * 0.52;
+    this.sim.viewHH = (h / zoom) * 0.52;
+  }
+
+  /** Follow the sim when it shifts its origin, so the camera and particles do not jump. */
+  syncOrigin() {
+    const sim = this.sim;
+    if (sim.chunkX === this.chunkX && sim.chunkY === this.chunkY) return;
+    const dx = (sim.chunkX - this.chunkX) * CHUNK;
+    const dy = (sim.chunkY - this.chunkY) * CHUNK;
+    this.chunkX = sim.chunkX;
+    this.chunkY = sim.chunkY;
+    this.camX -= dx;
+    this.camY -= dy;
+    const ps = this.parts;
+    for (let i = 0; i < ps.length; i++) {
+      ps[i].x -= dx;
+      ps[i].y -= dy;
+    }
+    for (const id in this.curls) {
+      const bag = this.curls[id];
+      for (let k = 0; k < bag.lx.length; k++) {
+        bag.lx[k] -= dx;
+        bag.ly[k] -= dy;
+      }
+      for (let k = 0; k < bag.rx.length; k++) {
+        bag.rx[k] -= dx;
+        bag.ry[k] -= dy;
+      }
+    }
   }
 
   acquire() {
@@ -116,6 +152,7 @@ export class Renderer {
   }
 
   drain() {
+    this.syncOrigin();
     const ev = this.sim.ev;
     const seq = this.sim.seq;
     const last = this.lastSeq;
@@ -292,6 +329,7 @@ export class Renderer {
     const ctx = this.ctx;
     const sim = this.sim;
     const player = sim.player;
+    this.syncOrigin();
     this.follow(player, alpha, dt);
     this.shakeX += (0 - this.shakeX) * Math.min(1, dt * 16);
     this.shakeY += (0 - this.shakeY) * Math.min(1, dt * 16);
@@ -299,9 +337,11 @@ export class Renderer {
 
     const dpr = this.dpr;
     const z = this.viewZoom();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = OUTER;
-    ctx.fillRect(0, 0, this.w, this.h);
+    // Ground first, on its own slower layer, centred on the screen.
+    ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (this.w * 0.5 + this.shakeX), dpr * (this.h * 0.5 + this.shakeY));
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    this.drawField(ctx, sim, z);
 
     const ox = this.w * 0.5 - this.camX * z + this.shakeX;
     const oy = this.h * 0.5 - this.camY * z + this.shakeY;
@@ -309,7 +349,6 @@ export class Renderer {
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
 
-    this.drawField(ctx, sim);
     this.drawClouds(ctx, sim, true);
     this.drawMines(ctx, sim);
     this.drawCrates(ctx, sim);
@@ -324,7 +363,7 @@ export class Renderer {
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const pads = document.body.classList.contains("pads");
-    if (!pads && this.w >= 860 && this.h >= 560) this.drawMap(ctx, sim);
+    if (this.placeMap(pads)) this.drawMap(ctx, sim);
     if (sim.started && player && player.alive) this.drawOffscreen(ctx, sim, alpha);
     if (this.showReticle) paintReticle(ctx, this.retX, this.retY);
   }
@@ -345,22 +384,21 @@ export class Renderer {
     this.camY += (ty - this.camY) * k;
   }
 
-  drawField(ctx, sim) {
-    const edge = sim.player && sim.player.alive ? sim.player.edge : 0;
-    paintField(
-      ctx,
-      this.paper,
-      this.camX,
-      this.camY,
-      this.w / this.viewZoom() * 0.5 + 80,
-      this.h / this.viewZoom() * 0.5 + 80,
-      edge
-    );
+  drawField(ctx, sim, z) {
+    // Absolute ground position in doubles; paintGround only draws offsets from it.
+    this.gx = (this.camX + sim.chunkX * CHUNK) * GROUND_PARALLAX;
+    this.gy = (this.camY + sim.chunkY * CHUNK) * GROUND_PARALLAX;
+    paintGround(ctx, this.paper, this.gx, this.gy, (this.w / z) * 0.5 + 40, (this.h / z) * 0.5 + 40);
   }
 
   drawClouds(ctx, sim, shadow) {
     const cs = sim.clouds;
-    for (let i = 0; i < cs.length; i++) paintCloud(ctx, cs[i], i, shadow);
+    const z = this.viewZoom();
+    for (let i = 0; i < cs.length; i++) {
+      const c = cs[i];
+      if (!this.near(c.x, c.y, (c.rx * 1.3 + 24) * z)) continue;
+      paintCloud(ctx, c, i, shadow);
+    }
   }
 
   drawMines(ctx, sim) {
@@ -836,6 +874,12 @@ export class Renderer {
       const ny = y - 26 / z;
       ctx.fillStyle = INK;
       ctx.fillText(p.name, x, ny);
+      if (p.id === sim.leaderId && sim.started) {
+        this.drawCrown(ctx, x, ny - 15 / z, z);
+        ctx.font = "700 " + 15 / z + "px Kalam, cursive";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+      }
       const hp = p.hp / (p.maxHp || PLANE_HP);
       const w = 30 / z;
       const bar = 3.2 / z;
@@ -847,10 +891,17 @@ export class Renderer {
     }
   }
 
+  /** Player-centred radar, north up. Off-range pilots sit on the rim as ticks. */
   drawMap(ctx, sim) {
-    const r = 56;
-    const cx = this.w - 18 - r;
-    const cy = this.h - 18 - r;
+    const r = this.mapR;
+    const cx = this.mapX;
+    const cy = this.mapY;
+    const you = sim.player;
+    const live = you && you.joined;
+    const ox = live ? you.x : this.camX;
+    const oy = live ? you.y : this.camY;
+    const reach = r - 7;
+    const s = reach / RADAR_R;
     pathDisc(ctx, cx, cy, r, 9);
     ctx.fillStyle = "#e7d7b4";
     ctx.fill();
@@ -861,38 +912,156 @@ export class Renderer {
     ctx.beginPath();
     ctx.arc(cx, cy, r - 3, 0, TAU);
     ctx.clip();
-    const s = (r - 12) / ARENA_R;
-    ctx.beginPath();
-    ctx.arc(cx, cy, WARN_R * s, 0, TAU);
-    ctx.strokeStyle = "rgba(122,52,28,0.55)";
+    ctx.strokeStyle = "rgba(42,33,24,0.2)";
     ctx.lineWidth = 1;
+    ctx.setLineDash([3, 4]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, reach * 0.5, 0, TAU);
+    ctx.moveTo(cx - reach, cy);
+    ctx.lineTo(cx + reach, cy);
+    ctx.moveTo(cx, cy - reach);
+    ctx.lineTo(cx, cy + reach);
     ctx.stroke();
+    ctx.setLineDash([]);
     for (let i = 0; i < sim.crates.length; i++) {
       const c = sim.crates[i];
       if (!c.active) continue;
+      const dx = (c.x - ox) * s;
+      const dy = (c.y - oy) * s;
+      if (dx * dx + dy * dy > reach * reach) continue;
       ctx.fillStyle = CRATE_COLOR[c.type] || INK;
-      ctx.fillRect(cx + c.x * s - 1.5, cy + c.y * s - 1.5, 3, 3);
+      ctx.fillRect(cx + dx - 1.6, cy + dy - 1.6, 3.2, 3.2);
     }
     const ps = sim.planes;
+    const u = Math.max(0.9, this.mapR / 58);
+    let leadX = 0;
+    let leadY = 0;
+    let leadRim = false;
+    let leadSeen = false;
+    let leadColor = INK;
     for (let i = 0; i < ps.length; i++) {
       const p = ps[i];
-      if (!p.joined || !p.alive) continue;
+      if (!p.joined || !p.alive || p.isPlayer) continue;
+      const dx = (p.x - ox) * s;
+      const dy = (p.y - oy) * s;
+      const d = Math.hypot(dx, dy);
+      const a = Math.atan2(dy, dx);
+      let mx = cx + dx;
+      let my = cy + dy;
+      if (d > reach) {
+        mx = cx + Math.cos(a) * (reach + 1);
+        my = cy + Math.sin(a) * (reach + 1);
+      }
+      if (p.id === sim.leaderId) {
+        leadSeen = true;
+        leadRim = d > reach;
+        leadX = mx;
+        leadY = my;
+        leadColor = p.color;
+        continue;
+      }
       ctx.fillStyle = p.color;
-      if (p.isPlayer) {
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.1;
+      if (d > reach) {
+        // Off-radar pilot: a clear inked tick on the rim, pointing out.
         ctx.save();
-        ctx.translate(cx + p.x * s, cy + p.y * s);
-        ctx.rotate(p.heading);
+        ctx.translate(mx, my);
+        ctx.rotate(a);
         ctx.beginPath();
-        ctx.moveTo(5, 0);
-        ctx.lineTo(-3.5, 3);
-        ctx.lineTo(-3.5, -3);
+        ctx.moveTo(5.2 * u, 0);
+        ctx.lineTo(-3.6 * u, 4.4 * u);
+        ctx.lineTo(-3.6 * u, -4.4 * u);
+        ctx.closePath();
         ctx.fill();
+        ctx.stroke();
         ctx.restore();
       } else {
-        ctx.fillRect(cx + p.x * s - 2, cy + p.y * s - 2, 4, 4);
+        ctx.beginPath();
+        ctx.arc(mx, my, 3.3 * u, 0, TAU);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    // The leader goes on top: a paper-backed double ring, or a ringed tick on the rim.
+    if (leadSeen) {
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.arc(leadX, leadY, 8.6 * u, 0, TAU);
+      ctx.fillStyle = PAPER;
+      ctx.fill();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(leadX, leadY, 5.8 * u, 0, TAU);
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      if (leadRim) {
+        const a = Math.atan2(leadY - cy, leadX - cx);
+        ctx.save();
+        ctx.translate(leadX, leadY);
+        ctx.rotate(a);
+        ctx.beginPath();
+        ctx.moveTo(4.6 * u, 0);
+        ctx.lineTo(-3.2 * u, 3.8 * u);
+        ctx.lineTo(-3.2 * u, -3.8 * u);
+        ctx.closePath();
+        ctx.fillStyle = leadColor;
+        ctx.fill();
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.beginPath();
+        ctx.arc(leadX, leadY, 3.5 * u, 0, TAU);
+        ctx.fillStyle = leadColor;
+        ctx.fill();
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+      }
+    }
+    if (live && you.alive) {
+      ctx.fillStyle = you.color;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.2;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(you.heading);
+      ctx.beginPath();
+      ctx.moveTo(6.6 * u, 0);
+      ctx.lineTo(-4.4 * u, 4 * u);
+      ctx.lineTo(-4.4 * u, -4 * u);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      if (you.id === sim.leaderId) {
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 8.8 * u, 0, TAU);
+        ctx.stroke();
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 11.2 * u, 0, TAU);
+        ctx.stroke();
       }
     }
     ctx.restore();
+    ctx.fillStyle = INK;
+    ctx.font = "700 12px Kalam, cursive";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("N", cx, cy - r + 9);
+    const gi = Math.floor(this.gx / CHUNK);
+    const gj = Math.floor(this.gy / CHUNK);
+    ctx.font = "700 13px Kalam, cursive";
+    ctx.textAlign = "right";
+    ctx.fillStyle = "rgba(42,33,24,0.78)";
+    ctx.fillText(sectorName(gi, gj), cx + r, cy - r - 9);
   }
 
   drawOffscreen(ctx, sim, alpha) {
@@ -901,6 +1070,7 @@ export class Renderer {
     let n = 0;
     const idx = this.offI;
     const dist = this.offD;
+    let leadAt = -1;
     for (let i = 0; i < ps.length; i++) {
       const p = ps[i];
       if (!p.joined || !p.alive || p.isPlayer) continue;
@@ -910,6 +1080,7 @@ export class Renderer {
       const sx = (x - this.camX) * z + this.w * 0.5;
       const sy = (y - this.camY) * z + this.h * 0.5;
       if (sx > 24 && sy > 24 && sx < this.w - 24 && sy < this.h - 24) continue;
+      if (p.id === sim.leaderId) leadAt = i;
       const dx = x - player.x;
       const dy = y - player.y;
       const d2 = dx * dx + dy * dy;
@@ -924,6 +1095,16 @@ export class Renderer {
           idx[worst] = i;
           dist[worst] = d2;
         }
+      }
+    }
+    // The leader always gets an arrow, even when four others are closer.
+    if (leadAt >= 0) {
+      let have = false;
+      for (let k = 0; k < n; k++) if (idx[k] === leadAt) have = true;
+      if (!have) {
+        let worst = 0;
+        for (let k = 1; k < n; k++) if (dist[k] > dist[worst]) worst = k;
+        idx[worst] = leadAt;
       }
     }
     for (let k = 0; k < n; k++) {
@@ -956,8 +1137,58 @@ export class Renderer {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      if (p.id === sim.leaderId) {
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.arc(0, 0, 13, 0.35, TAU - 0.35);
+        ctx.stroke();
+      }
       ctx.restore();
     }
+  }
+
+  /** A small inked crown over the leader's name. */
+  drawCrown(ctx, x, y, z) {
+    const u = 1 / z;
+    ctx.save();
+    ctx.strokeStyle = INK;
+    ctx.fillStyle = "#e4c37a";
+    ctx.lineWidth = 1.4 * u;
+    ctx.beginPath();
+    ctx.moveTo(x - 8 * u, y + 3 * u);
+    ctx.lineTo(x - 9 * u, y - 5 * u);
+    ctx.lineTo(x - 4 * u, y - 1 * u);
+    ctx.lineTo(x + 0.4 * u, y - 7 * u);
+    ctx.lineTo(x + 4.2 * u, y - 1.4 * u);
+    ctx.lineTo(x + 9 * u, y - 5.4 * u);
+    ctx.lineTo(x + 8.2 * u, y + 3.2 * u);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** Big radar bottom-right on desktop; a smaller one top-left on phones and pads. */
+  placeMap(pads) {
+    if (!pads && this.w >= 860 && this.h >= 560) {
+      this.mapR = 58;
+      this.mapX = this.w - 18 - 58;
+      this.mapY = this.h - 18 - 58;
+      return true;
+    }
+    const now = performance.now();
+    if (!this.slotBox || now - this.slotAt > 500) {
+      const slot = document.getElementById("radarSlot");
+      this.slotBox = slot && slot.offsetParent ? slot.getBoundingClientRect() : { width: 0, height: 0, left: 0, top: 0 };
+      this.slotAt = now;
+    }
+    const box = this.slotBox;
+    if (box.width < 40) return false;
+    const r = Math.min(box.width, box.height) * 0.5;
+    this.mapR = r;
+    this.mapX = box.left + box.width * 0.5;
+    this.mapY = box.top + box.height * 0.5;
+    return true;
   }
 
   viewZoom() {

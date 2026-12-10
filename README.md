@@ -1,6 +1,6 @@
 # Dogfight Den
 
-An original top-down dogfight for the browser. You fly a plane that never stops moving. Bank to steer, burn to close or escape, and stay inside the circle. Crates change your guns for a few seconds. Other pilots have habits: some hunt, some dodge, some grab crates, some run.
+An original top-down dogfight for the browser. You fly a plane that never stops moving. Bank to steer and burn to close or escape. The sky has no edge: fly in any direction for as long as you like, and the fight comes with you. Crates change your guns for a few seconds. Other pilots have habits: some hunt, some dodge, some grab crates, some run.
 
 The name, the ink-and-gouache chart, the planes, and the sounds are original. Nothing here is taken from another dogfight game. Sound is synthesized in the browser. The type is self-hosted: [Gloock](https://github.com/duartp/gloock) for the titles and [Kalam](https://github.com/googlefonts/kalam) for the instruments, both under the SIL Open Font License (see `public/licenses/`).
 
@@ -52,4 +52,12 @@ Rendering, input, and the simulation do not share duties, so a peer-to-peer host
 - `js/render.js` draws. `js/ink.js` is the hand-inked linework. Particles and shake live in the renderer.
 - `js/ui.js` is the paper HUD. `js/audio.js` synthesizes every sound.
 
-`tools/smoke.mjs` runs a headless sortie (`node tools/smoke.mjs`) and checks that planes stay finite, guns cycle, kills credit, crates apply, and the edge pushes you back.
+`tools/smoke.mjs` runs a headless sortie (`node tools/smoke.mjs`) and checks that planes stay finite, guns cycle, kills credit, and crates apply. It also flies two minutes in a straight line on full upgrades and checks that nothing turns you back, the local coordinates stay small, bots and crates keep up, and the bots still fight a billion units from Home.
+
+## The endless sky
+
+- **No edge.** There is no wall, no out-of-bounds damage, and no pushback.
+- **Floating origin.** The sim keeps positions near local (0, 0). When the player is 3 chunks (3072 units) out on an axis, every position shifts back by whole chunks and `chunkX`/`chunkY` record where local (0, 0) sits in the endless sky. Numbers stay small, so nothing jitters however far you fly. The renderer moves its camera and particles by the same amount, so the shift cannot be seen.
+- **The map.** `paintGround` in `js/ink.js` draws 1024-unit chunks seeded by their index: field patches, ponds, contour hills, hatched plots, trees, villages, and tracks that join from chunk to chunk. Nothing is stored, so the same place always looks the same and memory does not grow. The ground moves at 0.82 of the camera's speed, under the planes and clouds. Faint sector lines carry chart names like `E3 N2`, and a compass rose marks Home.
+- **The fight follows you.** Bots respawn just off screen, 650 to 1300 units out. Bots that fall more than 2100 units behind are moved ahead of you, and bots more than 800 units out fly faster until they catch up. Past 1200 units they turn back toward you. Crates spawn around you and are cleared once they are left far behind. The 24 clouds wrap inside a square that follows you.
+- **Radar.** The radar is centred on you with north up and a range of 2200 units. It shows bots, crates, and the leader (circled; the house ace before anyone scores). Pilots out of range sit on the rim as ticks. On phones it sits above the Burn button. Edge arrows always include the leader, who also wears a small inked crown.
